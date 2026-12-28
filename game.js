@@ -572,7 +572,35 @@ function startMusic(){
  musicNext=audioCtx.currentTime+.05;scheduleMusic();musicTimer=setInterval(scheduleMusic,50);
 }
 function stopMusic(){if(musicTimer!==null){clearInterval(musicTimer);musicTimer=null}if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.035)}
-function setMusicDuck(active){if(musicEnabled&&musicGain&&audioCtx)musicGain.gain.setTargetAtTime(active ? .038 : .095,audioCtx.currentTime,.07)}
+function setMusicDuck(active){if(musicEnabled&&musicGain&&audioCtx&&startedMatch&&musicTimer!==null)musicGain.gain.setTargetAtTime(active ? .038 : .095,audioCtx.currentTime,.07)}
+// Original short victory fanfare, using the same lightweight synth style as battle music.
+let victoryBus=null,victorySources=[];
+function stopVictoryMusic(){
+ if(victoryBus&&audioCtx){const t=audioCtx.currentTime;victoryBus.gain.cancelScheduledValues(t);victoryBus.gain.setTargetAtTime(0,t,.025)}
+ for(const source of victorySources){try{source.stop(audioCtx.currentTime+.08)}catch{}}
+ victorySources=[];victoryBus=null;
+}
+function playVictoryMusic(){
+ stopVictoryMusic();
+ if(!audioCtx||audioCtx.state!=='running'||!musicEnabled||document.hidden)return;
+ const bus=victoryBus=audioCtx.createGain(),t=audioCtx.currentTime+.07,beat=.32;
+ bus.gain.value=.13;bus.connect(audioCtx.destination);
+ const tone=(note,offset,length,volume,type='triangle',cutoff=2400)=>{
+   const o=audioCtx.createOscillator(),g=audioCtx.createGain(),f=audioCtx.createBiquadFilter(),a=t+offset*beat,d=length*beat;
+   o.type=type;o.frequency.value=440*2**((note-69)/12);f.type='lowpass';f.frequency.value=cutoff;
+   g.gain.setValueAtTime(.0001,a);g.gain.linearRampToValueAtTime(volume,a+.014);
+   g.gain.exponentialRampToValueAtTime(.0001,a+d);
+   o.connect(f).connect(g).connect(bus);o.start(a);o.stop(a+d+.02);victorySources.push(o);
+ };
+ // Bouncy, syncopated brass-like melody with a final major chord.
+ const melody=[[71,0,.62],[74,.75,.45],[69,1.25,.68],[76,2,1],[74,3.05,.44],[79,3.55,.68],[76,4.3,.65],[81,5.1,.54],[78,5.8,.7],[74,6.7,.4],[79,7.2,2.8]];
+ for(const [n,a,d] of melody){tone(n,a,d,.32,'triangle',3300);tone(n-12,a,d,.105,'sawtooth',1150)}
+ const chords=[[0,[55,59,62]],[2,[52,55,59]],[4,[57,60,64]],[6,[50,54,57]],[7.2,[55,59,62,67]]];
+ for(const [a,notes] of chords){for(const n of notes)tone(n,a,a===7.2?3.1:1.25,.15,'triangle',1400);tone(notes[0]-12,a,a===7.2?2.5:1.05,.32,'triangle',650)}
+ for(const a of [0,1.5,2.5,4,5.5,7.2]){const o=audioCtx.createOscillator(),g=audioCtx.createGain(),k=t+a*beat;o.frequency.setValueAtTime(132,k);o.frequency.exponentialRampToValueAtTime(48,k+.105);g.gain.setValueAtTime(.25,k);g.gain.exponentialRampToValueAtTime(.001,k+.14);o.connect(g).connect(bus);o.start(k);o.stop(k+.15);victorySources.push(o)}
+ bus.gain.setValueAtTime(.13,t+9.5*beat);bus.gain.linearRampToValueAtTime(0,t+11*beat);
+ setTimeout(()=>{if(victoryBus===bus){victoryBus=null;victorySources=[]}bus.disconnect()},Math.ceil((11*beat+.25)*1000));
+}
 let menuScreen='home',menuMode='endless',menuHero='Luca',menuRival='Mateo',inMenu=true;
 let matchResult=null,resultTime=0;
 const fighterName=n=>n==='Mica'?'MICAELA':n==='CPU'?'RIVAL':n.toUpperCase();
@@ -585,7 +613,7 @@ function finishMatch(won){
  $('resultTitle').textContent=won?'¡'+fighterName(character)+' GANA!':gameMode==='endless'?'¡BUENA PELEA!':'¡'+fighterName(cpuCharacter)+' GANA!';
  $('resultSub').textContent=gameMode==='endless'?defeated+' sombras derrotadas':won?'¡VICTORIA!':'¡INTÉNTALO DE NUEVO!';
  $('resultPanel').style.setProperty('--winner-color',powers[matchResult.name]?.color||'#8993a3');
- hitSound('ready');
+ playVictoryMusic();
 }
 function renderResult(now){
  const r=matchResult,m=models[r.name]||models.Mateo;if(!m)return;
@@ -601,11 +629,11 @@ function renderResult(now){
  draw(m.g,trs([x,.035*Math.abs(Math.sin(t*5)),0],spinQ(.12*Math.sin(t*2)),[scale,scale,scale]),vp,r.shadow?white:m.texture,r.shadow?5:0,r.shadow?[.60,.63,.69,1]:[1,1,1,1]);
 }
 function leaveMatch(){
- matchResult=null;delete document.body.dataset.result;$('resultPanel').hidden=true;$('confirmHome').hidden=true;startedMatch=false;clearInput();queuedPower=false;$('labSettings').open=false;showMenu('home');
+ stopVictoryMusic();matchResult=null;delete document.body.dataset.result;$('resultPanel').hidden=true;$('confirmHome').hidden=true;startedMatch=false;clearInput();queuedPower=false;$('labSettings').open=false;showMenu('home');
 }
 function playAgain(){
  if(!matchResult)return;
- matchResult=null;delete document.body.dataset.result;$('resultPanel').hidden=true;cpuCharacter=menuMode==='versus'?menuRival:'CPU';setGameMode(menuMode);charge=100;powerUI();fightUI();startedMatch=false;beginMatch();
+ stopVictoryMusic();matchResult=null;delete document.body.dataset.result;$('resultPanel').hidden=true;cpuCharacter=menuMode==='versus'?menuRival:'CPU';setGameMode(menuMode);charge=100;powerUI();fightUI();startedMatch=false;beginMatch();
 }
 $('resultHome').onclick=leaveMatch;$('resultReplay').onclick=playAgain;
 $('confirmHomeYes').onclick=()=>{$('confirmHome').hidden=true;leaveMatch()};
@@ -916,7 +944,7 @@ pbtn.onpointerdown=e=>{e.preventDefault();if(!pbtn.disabled){if(!startedMatch)be
 function reset(){clearInput();resetCombat();powerRemaining=cooldown=powerElapsed=shock=0;queuedPower=false;wasAirborne=false;powerUI();pos=[0,0];vel=[0,0];h=0;vy=0;yaw=0;cam=[0,0];clip='idle';prev='';ct=0;fade=1}
 if($('startMatch'))$('startMatch').onclick=beginMatch;
 if($('sfxToggle'))$('sfxToggle').onclick=()=>{fxOn=!fxOn;$('sfxToggle').textContent=fxOn?'SFX: SÍ':'SFX: NO'};
-if($('musicToggle'))$('musicToggle').onclick=()=>{musicEnabled=!musicEnabled;$('musicToggle').textContent=musicEnabled?'♫ MÚSICA: SÍ':'♫ MÚSICA: NO';if(musicEnabled){armAudio();startMusic()}else stopMusic()};
+if($('musicToggle'))$('musicToggle').onclick=()=>{musicEnabled=!musicEnabled;$('musicToggle').textContent=musicEnabled?'♫ MÚSICA: SÍ':'♫ MÚSICA: NO';if(musicEnabled){armAudio();startMusic()}else {stopMusic();stopVictoryMusic()}};
 const modeButtons=[...document.querySelectorAll('.mode-tab')];
 function syncModes(){
  for(const button of modeButtons){const active=button.dataset.mode===gameMode;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))}
@@ -924,7 +952,7 @@ function syncModes(){
 }
 modeButtons.forEach(button=>button.onclick=()=>{if(!inMenu||!model)return;clearInput();stopGameVoice();setGameMode(button.dataset.mode);syncModes()});
 const chipButtons=[...document.querySelectorAll('.chip')];chipButtons.forEach(b=>b.onclick=()=>{if(!inMenu||!models[b.dataset.char])return;stopGameVoice();character=b.dataset.char;model=models[character];armAudio();chipButtons.forEach(c=>c.classList.toggle('active',c===b));if(gameMode==='endless')switchEndlessCharacter();else reset();if(!startedMatch)beginMatch();else playGameVoice('intro',true)});$('reset').onclick=()=>{if(!inMenu)return;resetModeProgress();if(gameMode==='endless')cpuCharacter=shadows[0];reset();updateModeHUD()};
-addEventListener('keydown',e=>{if(inMenu||matchResult||!$('confirmHome').hidden)return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyE'&&!e.repeat){armAudio();queuedPower=true}if(e.code==='KeyQ'&&!e.repeat)queuedDash=true;if(e.code==='KeyJ'&&!e.repeat){armAudio();hitPressedAt=performance.now()}if(e.code==='KeyL'&&!e.repeat)queueAction('grab')});addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyJ'&&hitPressedAt){queueAction(performance.now()-hitPressedAt>330?'heavy':'hit');hitPressedAt=0}});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMusic();stopGameVoice();cancelUnlock();clearInput()}});addEventListener('blur',()=>{stopMusic();stopGameVoice();clearInput()});
+addEventListener('keydown',e=>{if(inMenu||matchResult||!$('confirmHome').hidden)return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyE'&&!e.repeat){armAudio();queuedPower=true}if(e.code==='KeyQ'&&!e.repeat)queuedDash=true;if(e.code==='KeyJ'&&!e.repeat){armAudio();hitPressedAt=performance.now()}if(e.code==='KeyL'&&!e.repeat)queueAction('grab')});addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyJ'&&hitPressedAt){queueAction(performance.now()-hitPressedAt>330?'heavy':'hit');hitPressedAt=0}});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopVictoryMusic();stopMusic();stopGameVoice();cancelUnlock();clearInput()}});addEventListener('blur',()=>{stopVictoryMusic();stopMusic();stopGameVoice();clearInput()});
 let joy=$('joy'),joyTouch=null,sprintPointer=null;
 for(const name of ['touchstart','touchmove','gesturestart','gesturechange'])joy.addEventListener(name,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
 function resetJoy(){
