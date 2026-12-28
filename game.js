@@ -116,16 +116,80 @@ function drawArena(vp,menu=false){
  draw(stageMat,trs([0,.002,0],[0,0,0,1],[1,1,1]),vp,white,2,colors.mat);
  for(let j=0;j<2;j++)draw(fxRing,trs([0,.013+j*.001,0],[0,0,0,1],[j?2.4:2.7,1,j?2.4:2.7]),vp,white,2,[.35,.54,.71,1]);
 }
+const worlds={
+ ring:{name:'El gran ring',description:'Luces, gradas y un ring de campeonato.',sky:[.065,.105,.20],floor:[.12,.17,.27,1],mat:colors.mat,border:[.35,.54,.71,1]},
+ yard:{name:'Patio de los primos',description:'Una batalla de juguete al aire libre.',sky:[.48,.75,.86],floor:[.22,.49,.29,1],mat:[.78,.67,.44,1],border:[.64,.47,.27,1]},
+ shadow:{name:'Arena de las sombras',description:'Una arena nocturna de cristales y energía.',sky:[.085,.05,.20],floor:[.12,.085,.27,1],mat:[.22,.18,.36,1],border:[.48,.31,.71,1]}
+};
+let menuStage='ring',activeStage='ring';
+const worldObjects={ring:[],yard:[],shadow:[]};
+const tint=(r,g,b)=>[r,g,b,1];
+function prop(stage,g,x,y,z,sx,sy,sz,c,a=0,mode=2){worldObjects[stage].push([g,trs([x,y,z],spinQ(a),[sx,sy,sz]),c,mode])}
+const ybox=(...a)=>prop('yard',ringCube,...a),sbox=(...a)=>prop('shadow',ringCube,...a);
+const sand=tint(.79,.67,.44),grass=tint(.24,.57,.31),wood=tint(.72,.49,.28),cream=tint(.93,.80,.60),sunny=tint(1,.65,.18),leaf=tint(.27,.62,.28),poppy=tint(.9,.22,.25),skyblue=tint(.11,.54,.83);
+ybox(0,-.40,0,12.4,.78,12.4,wood);
+for(let z=-5;z<=5;z+=2)for(const x of [-6.1,6.1])ybox(x,.03,z,.36,.10,1.85,cream);
+for(let x=-5;x<=5;x+=2)for(const z of [-6.1,6.1])ybox(x,.03,z,1.85,.10,.36,cream);
+// Garden fence, colorful blocks, grassy borders and stylized trees. All large props stay outside the arena.
+for(let i=-9;i<=9;i++){
+ ybox(i*1.04,.60,-8.7,.86,1.20,.18,cream);
+ if(i%3===0)ybox(i*1.04,.75,-8.6,.19,1.50,.24,wood);
+}
+for(const x of [-8.6,8.6])for(let z=-8;z<=3;z+=2.0){ybox(x,.58,z,.20,1.16,1.72,cream);ybox(x,.76,z+.78,.28,1.52,.22,wood)}
+for(const [x,z] of [[-7.8,-6.8],[7.8,-6.8],[-10,-10.5],[10,-10.5]]){
+ ybox(x,.70,z,.40,1.4,.40,wood);
+ prop('yard',dustPuff,x,1.83,z,1.15,.92,1.15,leaf,.2);
+ prop('yard',dustPuff,x+.55,2.17,z-.32,.70,.62,.72,tint(.37,.70,.27));
+}
+for(const [x,z,c] of [[-7.1,-3,poppy],[7.1,-3,skyblue],[-7.2,.5,sunny],[7.2,1.2,poppy]]){
+ ybox(x,.38,z,1.12,.76,1.12,c,.13);
+ for(const dx of [-.27,.27])for(const dz of [-.27,.27])prop('yard',dustPuff,x+dx,.82,z+dz,.19,.10,.19,c);
+}
+ybox(0,.45,-7.45,1.55,.90,1.55,skyblue,.15);ybox(-.25,1.22,-7.45,.90,.64,.95,sunny,-.15);
+ybox(2.20,.32,-7.3,1.35,.64,1.25,poppy,-.12);ybox(2.20,.85,-7.3,.72,.45,.72,skyblue,.12);
+for(const x of [-7.4,7.4])for(const z of [-1,2,4.3]){
+ prop('yard',dustPuff,x,.15,z,.22,.18,.22,leaf);
+ prop('yard',dustPuff,x+.07,.31,z,.14,.10,.14,sunny);
+}
+const crystal=lathe([[0,.16],[.12,.42],[.8,.38],[1.17,.24],[1.42,0]],6);
+const ink=tint(.12,.08,.25),am=tint(.54,.28,.83),cyan=tint(.20,.81,.94),violet=tint(.74,.43,1);
+sbox(0,-.43,0,12.7,.82,12.7,ink);sbox(0,-.10,0,12.15,.20,12.15,tint(.32,.19,.52));
+for(const x of [-5.85,5.85])sbox(x,.018,0,.09,.02,11.7,am);
+for(const z of [-5.85,5.85])sbox(0,.018,z,11.7,.02,.09,am);
+for(let k=0;k<4;k++)for(const x of [-7.4,7.4]){
+ let z=-6.9+k*2.7,height=1.25+(k%2)*.7;
+ sbox(x,.15,z,1.35,.30,1.35,ink,.16);
+ prop('shadow',crystal,x,.30,z,1,height,1,k%2?cyan:violet,k*.3,5);
+ prop('shadow',crystal,x+.43,.22,z+.46,.58,height*.55,.58,am,.5,5);
+}
+for(let i=-4;i<=4;i++){
+ const x=i*2.05,z=-9-Math.abs(i)*.35,height=1.8+(4-Math.abs(i))*.35;
+ sbox(x,height*.45,z,1.25,height,.85,ink);
+ prop('shadow',crystal,x,height*.95,z,1.0,.78,1.0,i%2?cyan:violet,0,5);
+}
+function drawNewWorld(vp,id){
+ const w=worlds[id];
+ draw(outerFloor,trs([0,-.83,0],[0,0,0,1],[1,1,1]),vp,white,2,w.floor);
+ for(const [g,world,c,mode] of worldObjects[id])draw(g,world,vp,white,mode,c);
+ draw(stageMat,trs([0,.002,0],[0,0,0,1],[1,1,1]),vp,white,2,w.mat);
+ if(id==='yard'){
+  for(let k=-2;k<=2;k++){draw(ringCube,trs([k*2.1,.007,-5.45],[0,0,0,1],[1.1,.009,.12]),vp,white,2,cream)}
+  draw(fxRing,trs([0,.013,0],[0,0,0,1],[2.6,1,2.6]),vp,white,2,w.border);
+ }else{
+  for(let k=0;k<3;k++)draw(fxRing,trs([0,.013+k*.001,0],spinQ(k*.8),[1.5+k,1,1.5+k]),vp,white,2,k===2?am:w.border);
+  for(const x of [-4.8,4.8])for(const z of [-4.8,4.8])draw(ringCube,trs([x,.013,z],spinQ(Math.PI/4),[.42,.021,.42]),vp,white,5,cyan);
+ }
+}
 function renderTitle(now){
  const dpr=Math.min(devicePixelRatio,1.50),w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
- gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.clearColor(.065,.105,.20,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.clearColor(...worlds[menuScreen==='stage'?menuStage:'ring'].sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const portrait=w/h<.83,t=now*.001;let focus=menuScreen==='fighter'||menuScreen==='rival';
  let chosen=menuScreen==='rival'?menuRival:menuHero;const versus=focus&&menuMode==='versus';
  const ratio=w/h,isStage=menuScreen==='stage';
  const eye=versus?[0,1.6,portrait?8.4:5.8]:isStage?[portrait?5:5.7,9,15]:portrait?[0,1.92,7.15]:[0,1.78,ratio<1.6?7.9:6.30];
  const target=versus?[0,.30,0]:isStage?[portrait?0:-2.3,0,0]:portrait?[0,.38,0]:[-.67,1.0,0],vp=mul(perspective((portrait?43:39)*Math.PI/180,ratio,.1,70),view(eye,target));
- drawArena(vp,true);if(isStage)return;
+ if(isStage&&menuStage!=='ring')drawNewWorld(vp,menuStage);else drawArena(vp,true);if(isStage)return;
  const row=versus?[[menuHero,-(portrait?.93:1.32),0,.22,1.30],[menuRival,portrait?.93:1.32,0,-.22,1.30]]:focus?[[chosen,portrait?0:.85,0,0.13,1.45]]:portrait?[['Luca',-.92,.30,.18,1.11],['Mateo',.0,-.20,.02,1.22],['Mica',.92,.30,-.18,1.05]]:[['Luca',.15,.32,.18,1.35],['Mateo',1.08,-.04,-.26,1.24],['Mica',1.97,.49,-.30,1.13]];
  for(const [slot,[name,x,z,angle,boost]] of row.entries()){
   const m=models[name]||models.CPU,scale=(heights[name]||1.46)*boost;
@@ -453,9 +517,17 @@ function selectedMenu(group,value){
 }
 function chooseMode(mode){menuMode=mode;selectedMenu('chooseMode',mode);showMenu('fighter')}
 function chooseHero(hero){menuHero=hero;selectedMenu('chooseHero',hero);$('fighterPower').textContent=powers[hero].name;$('fighterDesc').textContent=powers[hero].desc;selectedMenu('chooseRival',menuRival);syncVersusPreview()}
+function selectStage(stage){
+ if(!worlds[stage])return;
+ menuStage=stage;selectedMenu('chooseStage',stage);
+ $('stageTitle').textContent=worlds[stage].name;
+ $('stageDescription').textContent=worlds[stage].description;
+}
+for(const b of document.querySelectorAll('[data-choose-stage]'))b.onclick=()=>selectStage(b.dataset.chooseStage);
+selectStage('ring');
 function launchMenuGame(){
  if(!model)return;
- stopGameVoice();character=menuHero;model=models[character];
+ stopGameVoice();activeStage=menuStage;character=menuHero;model=models[character];
  cpuCharacter=menuMode==='versus'?menuRival:'CPU';
  setGameMode(menuMode);syncModes();for(const b of document.querySelectorAll('.chip'))b.classList.toggle('active',b.dataset.char===character);
  window.syncPrimoHUD?.();inMenu=false;menu.hidden=true;delete document.body.dataset.menu;document.body.classList.remove('versus-preview');$('versusNames').hidden=true;
@@ -788,8 +860,8 @@ let acc=desired>0?16:22;let a=1-Math.exp(-acc*dt);vel=mix(vel,input.map(x=>x*des
 // The arena is ground-based. Airborne motion is reserved for throws.
 queuedJump=false;h=0;vy=0;wasAirborne=false;
 let cpuMoving=updateCombat(dt,active,powerAmount);updateMovementSounds(dt,active,cpuMoving);let guard=playerGuard(),attackPose=actorPose('player');let fighting=!!attackPose&&attackPose.kind!=='ready';let next=h>0.005?'jump':!fighting&&speed>.13?(speed>2.5?'run':'walk'):'idle';if(next!==clip){prev=clip;pt=ct;clip=next;ct=0;fade=0}$('status').textContent=playerStun>0?'STUN':hold?.victim==='player'?'AGARRADO':hold?.owner==='player'?'LANZANDO':guard?'BLOQUEO':playerMove?(playerMove.elapsed<playerMove.wind?'PREPARANDO':playerMove.kind.toLowerCase().includes('grab')?'AGARRE':'GOLPE'):active?pwr.name:clip.toUpperCase();ct+=dt*(clip==='jump'?2.208/.72:clip==='run'?Math.max(.6,speed/4.1):clip==='walk'?Math.max(.6,speed/1.8):1);pt+=dt;fade=Math.min(1,fade+dt/.15);let renderedModel=character==='Mica'&&powerAmount>.30&&models.MegaMica?models.MegaMica:model;skin(renderedModel,clip,ct,prev,pt,fade,0,attackPose);
-let dpr=Math.min(devicePixelRatio,1.65),w=Math.round(canvas.clientWidth*dpr),hh=Math.round(canvas.clientHeight*dpr);if(canvas.width!==w||canvas.height!==hh){canvas.width=w;canvas.height=hh}gl.viewport(0,0,w,hh);gl.enable(gl.DEPTH_TEST);gl.clearColor(.065,.105,.20,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);let aspect=w/hh;let cp=cpuKO>0?pos:[(pos[0]+cpuPos[0])*.5,(pos[1]+cpuPos[1])*.5];cam=mix(cam,cp,1-Math.exp(-6*dt));let mega=character==="Mica"?powerAmount:0,cameraMega=Math.max(mega,cpuIsMega()?ease(Math.min(cpuPowerElapsed/.32,cpuPower/.42)):0),twirl=character==="Luca"?powerAmount:0,spread=Math.hypot(cpuPos[0]-pos[0],cpuPos[1]-pos[1]),dist=(aspect<1?6.3:5.6)+cameraMega*.95+twirl*.24+Math.max(0,spread-2)*(aspect<1?1.05:.48),eye=[cam[0]+Math.sin(now*.062)*shake,3.7+cameraMega*.72+twirl*.2+Math.cos(now*.081)*shake*.35,cam[1]+dist],look=[cam[0],.68+cameraMega*.68+twirl*.14+h*.30,cam[1]],vp=mul(perspective(43*Math.PI/180,aspect,.1,70),view(eye,look));
-drawArena(vp);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw(shadow,trs([cpuPos[0],.016,cpuPos[1]],[0,0,0,1],[1.1,1,.76]),vp,white,1,[1,1,1,1]);draw(shadow,trs([pos[0],.015,pos[1]],[0,0,0,1],[1.1+h*.35,1, .76+h*.3]),vp,white,1,[1,1,1,Math.max(.25,1-h*.55)]);gl.depthMask(true);gl.disable(gl.BLEND);if(cpuKO<=0){
+let dpr=Math.min(devicePixelRatio,1.65),w=Math.round(canvas.clientWidth*dpr),hh=Math.round(canvas.clientHeight*dpr);if(canvas.width!==w||canvas.height!==hh){canvas.width=w;canvas.height=hh}gl.viewport(0,0,w,hh);gl.enable(gl.DEPTH_TEST);gl.clearColor(...worlds[activeStage].sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);let aspect=w/hh;let cp=cpuKO>0?pos:[(pos[0]+cpuPos[0])*.5,(pos[1]+cpuPos[1])*.5];cam=mix(cam,cp,1-Math.exp(-6*dt));let mega=character==="Mica"?powerAmount:0,cameraMega=Math.max(mega,cpuIsMega()?ease(Math.min(cpuPowerElapsed/.32,cpuPower/.42)):0),twirl=character==="Luca"?powerAmount:0,spread=Math.hypot(cpuPos[0]-pos[0],cpuPos[1]-pos[1]),dist=(aspect<1?6.3:5.6)+cameraMega*.95+twirl*.24+Math.max(0,spread-2)*(aspect<1?1.05:.48),eye=[cam[0]+Math.sin(now*.062)*shake,3.7+cameraMega*.72+twirl*.2+Math.cos(now*.081)*shake*.35,cam[1]+dist],look=[cam[0],.68+cameraMega*.68+twirl*.14+h*.30,cam[1]],vp=mul(perspective(43*Math.PI/180,aspect,.1,70),view(eye,look));
+if(activeStage==='ring')drawArena(vp);else drawNewWorld(vp,activeStage);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw(shadow,trs([cpuPos[0],.016,cpuPos[1]],[0,0,0,1],[1.1,1,.76]),vp,white,1,[1,1,1,1]);draw(shadow,trs([pos[0],.015,pos[1]],[0,0,0,1],[1.1+h*.35,1, .76+h*.3]),vp,white,1,[1,1,1,Math.max(.25,1-h*.55)]);gl.depthMask(true);gl.disable(gl.BLEND);if(cpuKO<=0){
  let ep=cpuPower>0?ease(Math.min(cpuPowerElapsed/.32,cpuPower/.42)):0,megaCPU=cpuIsMega()?ep:0,twirlCPU=cpuCharacter==='Luca'?ep:0;
  let cpuBase=models[cpuCharacter]||models.CPU,cpu=megaCPU>.30&&models.MegaMica?models.MegaMica:cpuBase,ap=actorPose('cpu');
  skin(cpu,cpuMoving&&(!ap||ap.kind==='ready')?(twirlCPU>.1?'run':'walk'):'idle',cpuT,'',0,1,0,ap);
