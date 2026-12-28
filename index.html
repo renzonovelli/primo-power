@@ -275,10 +275,17 @@ button:focus-visible,summary:focus-visible{outline:3px solid white;outline-offse
  #rivalPicker .rival-chip{min-width:45px;padding:3px}
 }
 @media(prefers-reduced-motion:reduce){.health i,.action,.mode-tab,.chip{transition:none}}
+
+/* Keep controls away from iOS system swipe regions. */
+html,body{overscroll-behavior:none;touch-action:none;overflow:hidden}
+.joy,.knob,#game{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.joy{margin-left:24px;margin-bottom:23px}
+@supports(padding:max(0px)){.joy{margin-left:max(24px,env(safe-area-inset-left));margin-bottom:max(23px,env(safe-area-inset-bottom))}}
+@media(orientation:portrait) and (max-width:360px){.joy{margin-left:15px;margin-bottom:23px}}
 </style></head><body data-game-mode="endless"><canvas id="game" aria-label="3D wrestling movement test ground"></canvas><div id="loading" class="loading">Cargando personajes…</div><button id="startMatch" disabled>▶ ¡A JUGAR!</button><div id="hud">
 <header class="top" id="topRail">
   <div class="title-block">
-    <div class="brand"><div class="brand-mark">PP</div><div>PRIMO<br>POWER<small>V.25</small></div></div>
+    <div class="brand"><div class="brand-mark">PP</div><div>PRIMO<br>POWER<small>V.26</small></div></div>
     <div class="round-pills"><span id="modeLabel">INFINITO</span><span id="waveLabel">OLA 1</span></div>
     <div class="settings-wrap"><details id="labSettings"><summary aria-label="Ajustes">⚙</summary><div class="labPanel"><button id="kidMode">🔒 Modo infantil</button><button id="sfxToggle">SFX: SÍ</button><button id="musicToggle">♫ MÚSICA: SÍ</button><button id="reset">Reiniciar</button><button id="cpuToggle">CPU: ACTIVO</button><button id="difficulty">DIFICULTAD: MEDIO</button><button id="superToggle" aria-pressed="true">SÚPER: ∞</button></div></details><button id="unlockKids" aria-label="Salir del modo infantil: mantener presionado dos segundos"><span>🔒</span><small>Mantén 2 s</small></button></div>
   </div>
@@ -316,4 +323,4 @@ button:focus-visible,summary:focus-visible{outline:3px solid white;outline-offse
   new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['data-game-mode']});
   window.syncPrimoHUD=sync;sync();
 })();
-</script><script type="module" src="game.js?v=25"></script></body></html>
+</script><script type="module" src="game.js?v=26"></script></body></html>

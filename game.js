@@ -16,7 +16,7 @@ if(mode==4){
  c*=.80+.20*max(0.,dot(normalize(norm),normalize(vec3(-.5,1.,.65))));
  outColor=vec4(c,tint.a);return;
  }
- vec3 c=mode==2||mode==5?tint.rgb:texture(base,tex).rgb*tint.rgb;float l=.70+.27*max(0.,dot(normalize(norm),normalize(vec3(-.5,1.,.65))))+.10*max(0.,dot(normalize(norm),normalize(vec3(.6,.6,-.7))));if(mode==3){vec2 g=abs(fract(wpos.xz+.5)-.5);float line=1.-smoothstep(.012,.045,min(g.x,g.y));c=mix(c,vec3(.46,.48,.50),.30*line);float edge=1.-smoothstep(.03,.09,abs(max(abs(wpos.x),abs(wpos.z))-5.8));c=mix(c,vec3(.87,.89,.91),edge*.82);}outColor=vec4(c*l,tint.a);}`;
+ vec3 c=mode==2||mode==5?tint.rgb:texture(base,tex).rgb*tint.rgb;if(mode==6){float gray=dot(c,vec3(.299,.587,.114));c=mix(c,vec3(gray),.43);c=mix(c,vec3(1.),.20);}float l=.70+.27*max(0.,dot(normalize(norm),normalize(vec3(-.5,1.,.65))))+.10*max(0.,dot(normalize(norm),normalize(vec3(.6,.6,-.7))));if(mode==3){vec2 g=abs(fract(wpos.xz+.5)-.5);float line=1.-smoothstep(.012,.045,min(g.x,g.y));c=mix(c,vec3(.46,.48,.50),.30*line);float edge=1.-smoothstep(.03,.09,abs(max(abs(wpos.x),abs(wpos.z))-5.8));c=mix(c,vec3(.87,.89,.91),edge*.82);}outColor=vec4(c*l,tint.a);}`;
 function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 let prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
 const A={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),uv:gl.getAttribLocation(prog,'uv')},U=Object.fromEntries(['mvp','world','base','tint','mode'].map(k=>[k,gl.getUniformLocation(prog,k)]));
@@ -630,8 +630,9 @@ modeButtons.forEach(button=>button.onclick=()=>{if(!model)return;clearInput();st
 const chipButtons=[...document.querySelectorAll('.chip')];chipButtons.forEach(b=>b.onclick=()=>{if(!models[b.dataset.char])return;stopGameVoice();character=b.dataset.char;model=models[character];armAudio();chipButtons.forEach(c=>c.classList.toggle('active',c===b));if(gameMode==='endless')switchEndlessCharacter();else reset();if(!startedMatch)beginMatch();else playGameVoice('intro',true)});$('reset').onclick=()=>{resetModeProgress();if(gameMode==='endless')cpuCharacter=shadows[0];reset();updateModeHUD()};
 addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyE'&&!e.repeat){armAudio();queuedPower=true}if(e.code==='KeyQ'&&!e.repeat)queuedDash=true;if(e.code==='KeyJ'&&!e.repeat){armAudio();hitPressedAt=performance.now()}if(e.code==='KeyL'&&!e.repeat)queueAction('grab')});addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyJ'&&hitPressedAt){queueAction(performance.now()-hitPressedAt>330?'heavy':'hit');hitPressedAt=0}});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMusic();stopGameVoice();cancelUnlock();clearInput()}});addEventListener('blur',()=>{stopMusic();stopGameVoice();clearInput()});
 let joy=$('joy'),joyTouch=null,sprintPointer=null;
+for(const name of ['touchstart','touchmove','gesturestart','gesturechange'])joy.addEventListener(name,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
 function resetJoy(){
- const id=joystick;joystick=null;joyTouch=null;jx=jy=0;
+ const id=joystick;joystick=null;joyTouch=null;jx=jy=0;if(typeof vel!=='undefined'){vel=[0,0];speed=0;}
  $('knob').style.transform='translate(-50%,-50%)';
  try{if(id!==null&&joy.hasPointerCapture(id))joy.releasePointerCapture(id)}catch{}
 }
@@ -692,17 +693,17 @@ draw(floor,trs([0,-.015,0],[0,0,0,1],[1,1,1]),vp,white,3,[.68,.70,.72,1]);gl.ena
  let ep=cpuPower>0?ease(Math.min(cpuPowerElapsed/.32,cpuPower/.42)):0,megaCPU=cpuIsMega()?ep:0,twirlCPU=cpuCharacter==='Luca'?ep:0;
  let cpuBase=models[cpuCharacter]||models.CPU,cpu=megaCPU>.30&&models.MegaMica?models.MegaMica:cpuBase,ap=actorPose('cpu');
  skin(cpu,cpuMoving&&(!ap||ap.kind==='ready')?(twirlCPU>.1?'run':'walk'):'idle',cpuT,'',0,1,0,ap);
- let grey=gameMode==='endless'||cpuCharacter==='CPU',csc=heights[cpuCharacter]*(1+1.15*megaCPU),s=csc*(1-.78*twirlCPU);
+ let grey=gameMode==='endless'||cpuCharacter==='CPU',mirror=!grey&&cpuCharacter===character,csc=heights[cpuCharacter]*(1+1.15*megaCPU),s=csc*(1-.78*twirlCPU);
  let col=mix(grey?(cpuGuard?[.40,.53,.58,1]:[.49,.51,.53,1]):[1,1,1,1],[1,.10,.12,1],.32*ease(cpuFlash/.25));
  let cy=flightHeight('cpu'),rot=cpuYaw+cpuPowerElapsed*38*twirlCPU;
- if(twirlCPU<.68)draw(cpu.g,trs([cpuPos[0],cy,.0+cpuPos[1]],qmul(spinQ(rot),bodyTilt('cpu')),[s*(1+.18*megaCPU),csc*(1-.45*twirlCPU),s*(1+.10*megaCPU)]),vp,grey?white:cpu.texture,grey?5:0,col);
+ if(twirlCPU<.68)draw(cpu.g,trs([cpuPos[0],cy,.0+cpuPos[1]],qmul(spinQ(rot),bodyTilt('cpu')),[s*(1+.18*megaCPU),csc*(1-.45*twirlCPU),s*(1+.10*megaCPU)]),vp,grey?white:cpu.texture,grey?5:mirror?6:0,col);
  if(twirlCPU>.02){
    let sca=(.32+.68*twirlCPU)*.73,vert=(.38+.72*twirlCPU)*.76;
-   draw(vortex,trs([cpuPos[0],cy,cpuPos[1]],spinQ(cpuPowerElapsed*27),[sca,vert,sca]),vp,white,grey?5:4,grey?[.48,.51,.55,1]:[1,1,1,1]);
+   draw(vortex,trs([cpuPos[0],cy,cpuPos[1]],spinQ(cpuPowerElapsed*27),[sca,vert,sca]),vp,white,grey||mirror?5:4,grey?[.48,.51,.55,1]:mirror?[.97,.52,.50,1]:[1,1,1,1]);
    for(let i=0;i<3;i++)draw(windRibbon,trs([cpuPos[0],cy,cpuPos[1]],spinQ(cpuPowerElapsed*32+i*2.094),[sca*(1.04+i*.04),vert,sca*(1.04+i*.04)]),vp,white,2,grey?[.74-i*.13,.76-i*.13,.78-i*.13,1]:[.95,.42,.30,1]);
    if(twirlCPU>=.45&&cpuBase.headGeom){
     let hs=heights[cpuCharacter]*(.92+.08*twirlCPU),headBase=1.38*vert+.035;
-    draw(cpuBase.headGeom,trs([cpuPos[0],cy+headBase-.565*hs,cpuPos[1]],spinQ(cpuYaw),[hs,hs,hs]),vp,grey?white:cpuBase.texture,grey?5:0,col)
+    draw(cpuBase.headGeom,trs([cpuPos[0],cy+headBase-.565*hs,cpuPos[1]],spinQ(cpuYaw),[hs,hs,hs]),vp,grey?white:cpuBase.texture,grey?5:mirror?6:0,col)
    }
  }
  // When both fighters use the same model, restore the player's independent pose after drawing CPU.
