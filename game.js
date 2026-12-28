@@ -285,6 +285,18 @@ function armIK(shoulder,wrist,l1,l2,side){
 }
 function skin(model,clip,t,prev,pt,blend,powerAmount=0,action=null){let a=pose(model,clip,t);if(prev&&blend<1){let b=pose(model,prev,pt);a=a.map((v,i)=>({t:mix(b[i].t,v.t,blend),q:qmix(b[i].q,v.q,blend),s:mix(b[i].s,v.s,blend)}))}
 let goals={};
+const megaRig=model.name==='MegaMica';
+// The muscular mesh needs the bind-pose arm lengths and helper-bone alignment.
+// Keep inverse-kinematics stretching reserved for Mateo; use stable, short punch arcs for Mega Mica.
+if(megaRig&&action){
+ action={...action,stretch:0};
+ for(let i=0;i<model.nodes.length;i++){
+  const n=model.nodes[i];
+  if(/^[LR]_(Clavicle|Upperarm|Forearm|Hand|UpperarmTwist\d+|ForearmTwist\d+|ElbowShareBone)$/.test(n.name)){
+   a[i]={t:n.t.slice(),q:n.q.slice(),s:n.s.slice()};
+  }
+ }
+}
 let actualStretch=action?.stretch||0;
 if(actualStretch&&action?.target){
  const reach=Math.hypot(action.target[0],action.target[2]);
@@ -309,9 +321,9 @@ for(let i of model.order){let n=model.nodes[i],p=a[i];
   }
   if(/^[LR]_(Index|Mid|Ring|Pinky)[123]$/.test(nm)){
    let curl=kind==='hit'||wind||guard||ready?1:kind==='hold'?.65:kind==='grab'?.32:kind==='throw'?.18:0;
-   if(curl){let angle=nm.endsWith('1')?.42:nm.endsWith('2')?.75:.48;p.q=qmix(p.q,qmul(n.q,axisQ([0,0,1],side*angle)),weight*curl*.7)}
+   if(curl){let angle=nm.endsWith('1')?.42:nm.endsWith('2')?.75:.48;p.q=qmix(p.q,qmul(n.q,axisQ([0,0,1],side*angle)),weight*curl*(megaRig?.25:.7))}
   }
-  if(/^[LR]_Thumb[123]$/.test(nm)&&(kind==='hit'||wind||guard||ready||kind==='hold'))p.q=qmix(p.q,qmul(n.q,axisQ([1,0,0],-.23)),weight*.55);
+  if(/^[LR]_Thumb[123]$/.test(nm)&&(kind==='hit'||wind||guard||ready||kind==='hold'))p.q=qmix(p.q,qmul(n.q,axisQ([1,0,0],-.23)),weight*(megaRig?.15:.55));
   if(/^[LR]_(Upperarm|Forearm|Hand)$/.test(nm)){
    let upper=nm.endsWith('Upperarm'),hand=nm.endsWith('Hand'),lead=action.both||side===(action.side||-1),support=(kind==='hit'||wind)&&!lead,eng=burst||ready||guard||grip||react||lead||support;
    if(eng){
@@ -322,7 +334,16 @@ for(let i of model.order){let n=model.nodes[i],p=a[i];
       grip?(kind==='throw'?(upper?[side*.28,.36,.92]:[-side*.13,.20,.98]):(upper?[side*.30,.13,.95]:[-side*.20,.08,1])):
       (upper?[side*.12,.08,1]:[0,.04,1]);
     let par=model.nodes[model.parents[i]].m;
-    const arm=nm[0], contact=action.target&&(!wind&&!ready&&!guard&&!react&&!support);if(support)weight=.70;
+    const arm=nm[0], contact=!megaRig&&action.target&&(!wind&&!ready&&!guard&&!react&&!support);
+    if(megaRig){
+      // Punch along the shoulder-to-opponent line, with a bent elbow and the opposite hand in guard.
+      if(kind==='hit'&&lead)dir=upper?[side*.24,-.16,.96]:hand?[side*.05,.20,.98]:[side*.10,.28,.96];
+      else if(wind&&lead)dir=upper?[side*.65,-.22,-.40]:hand?[-side*.15,.72,.65]:[-side*.26,.68,.58];
+      else if(ready||support||guard)dir=upper?[side*.42,-.40,.65]:hand?[-side*.12,.66,.72]:[-side*.22,.72,.65];
+      else if(grip)dir=upper?[side*.42,-.04,.90]:hand?[-side*.13,.15,.95]:[-side*.20,.20,.96];
+      // Do not force the wrist to point at the opponent; preserve natural wrist orientation.
+      if(hand)weight*=.12;
+    }if(support)weight=.70;
     if(contact){
       if(upper){
         let shoulder=nodePosition(par,p.t),target=action.target.slice();
@@ -347,7 +368,7 @@ for(let i of model.order){let n=model.nodes[i],p=a[i];
     let cur=trs([0,0,0],p.q,[1,1,1]),from=norm([cur[4],cur[5],cur[6]]),d=dot(from,target),axis=cross(from,target);
     if(d<-.999){axis=norm(cross(from,Math.abs(from[0])<.9?[1,0,0]:[0,1,0]));d=-.999}
     let rq=qmul(norm([...axis,1+d]),p.q);
-    p.q=qmix(p.q,rq,clamp(weight));
+    p.q=qmix(p.q,rq,clamp(weight)*(megaRig?(hand?.15:upper?.90:.82):1));
    }
   }
  }
