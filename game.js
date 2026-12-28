@@ -209,6 +209,81 @@ let charge=100,hp=100,cpuHP=100,cpuPos=[2.25,0],cpuYaw=-Math.PI/2,cpuT=0,cpuWait
 let autoFollowup=false,automaticGrab=false;
 let megaStepCooldown=0,megaStepWave=0,megaStepPhase=0,elasticIntro=0;
 let lastGuardAt=-10,guardWas=false,dash=0,dashCooldown=0,dashDir=[0,1],queuedDash=false,hitPressedAt=0,landingPlayer=0,landingCPU=0,knockback=null,tornadoHits=0,tornadoBounce=0,difficulty=1,audioCtx=null,autoElastic=false,playerMove=null,cpuMove=null,hold=null,flight=null,playerStun=0,cpuGuard=false,hitStop=0,shake=0,impact=null,comboSide=-1,cpuSide=-1,comboCount=0,comboTimer=0,gameClock=0,cpuSequence=0;
+// Game modes: endless shadow waves, CPU cousin versus, and open practice.
+let gameMode='practice',wave=1,defeated=0,versusWins=0,versusLosses=0,round=1,playerKOClock=0,playerInvincible=0,cpuSpawnGrace=0;
+let cpuPower=0,cpuPowerElapsed=0,cpuPowerWait=5,cpuPowerHit=0,cpuPowerWind=0,cpuAutoGrab=false,cpuAutoFollow=false,cpuStepClock=0;
+const shadows=['Luca','Mateo','Mica'];
+const cpuIsMega=()=>gameMode!=='practice'&&cpuPower>0&&cpuCharacter==='Mica';
+const cpuIsElastic=()=>gameMode!=='practice'&&cpuPower>0&&cpuCharacter==='Mateo';
+const actorMega=w=>w==='player'?isMega():cpuIsMega();
+const actorElastic=w=>w==='player'?isElastic():cpuIsElastic();
+const enemyLabel=()=>gameMode==='endless'?'SOMBRA '+(cpuCharacter==='Mica'?'MICAELA':cpuCharacter.toUpperCase()):cpuCharacter==='CPU'?'CPU':cpuCharacter==='Mica'?'MICAELA':cpuCharacter.toUpperCase();
+function modeText(id,value){const el=$(id);if(el&&el.textContent!==value)el.textContent=value}
+function updateModeHUD(){
+ modeText('modeLabel',gameMode==='endless'?'∞ INFINITO':gameMode==='versus'?'⚔ VERSUS':'⚙ PRÁCTICA');
+ modeText('waveLabel',gameMode==='endless'?'OLEADA '+wave:gameMode==='versus'?'RONDA '+round:'');
+ modeText('scoreLabel',gameMode==='endless'?'🏆 '+defeated:gameMode==='versus'?versusWins+' — '+versusLosses:'');
+ modeText('cpuName',enemyLabel());
+ modeText('enemyPowerLabel',cpuPowerWind>0?'¡SÚPER EN CAMINO!':cpuPower>0?(powers[cpuCharacter]?.name||'')+' '+Math.ceil(cpuPower)+'s':gameMode!=='practice'?(powers[cpuCharacter]?.name||''):'');
+}
+function resetEnemyPower(){
+ cpuPower=cpuPowerElapsed=cpuPowerHit=cpuPowerWind=cpuStepClock=0;cpuAutoGrab=cpuAutoFollow=false;
+ cpuPowerWait=gameMode==='endless'?Math.max(2.8,5.5-Math.min(wave,12)*.21):5.2;
+}
+function resetModeProgress(){
+ wave=1;defeated=0;round=1;versusWins=versusLosses=0;playerKOClock=0;playerInvincible=0;cpuSpawnGrace=0;
+}
+function setGameMode(next){
+ if(!['practice','versus','endless'].includes(next))return;
+ gameMode=next;resetModeProgress();if(typeof document!=='undefined'&&document.body)document.body.dataset.gameMode=next;
+ if(next==='endless'){cpuMode=1;cpuCharacter=shadows[0]}
+ if(next==='versus'){cpuMode=1;if(cpuCharacter==='CPU')cpuCharacter='Mateo'}
+ if(next==='practice')cpuMode=1;
+ const select=$('cpuCharacter');if(select){select.disabled=next==='endless';select.value=cpuCharacter}
+ const mode=$('gameModeSelect');if(mode)mode.value=next;
+ modeText('cpuToggle','CPU: ACTIVO');resetEnemyPower();reset();updateModeHUD();
+}
+function spawnWave(){
+ wave++;cpuCharacter=shadows[(wave-1)%shadows.length];cpuHP=100;cpuKO=0;cpuMove=null;cpuGuard=false;cpuStun=0;flight=hold=null;knockback=null;
+ // A fresh opponent appears at a readable distance rather than on top of the player.
+ const px=pos[0],pz=pos[1],dir=px>0?-1:1;
+ cpuPos=capPosition([px+dir*2.8,pz+(pz>0?-.45:.45)]);cpuYaw=Math.atan2(px-cpuPos[0],pz-cpuPos[1]);cpuWait=1.05;
+ cpuSpawnGrace=.65;resetEnemyPower();hp=Math.min(100,hp+22);charge=Math.min(100,charge+25);engaged=true;
+ const pick=$('cpuCharacter');if(pick)pick.value=cpuCharacter;
+ say('¡OLEADA '+wave+'!');updateModeHUD();
+}
+function restartRound(playerWon){
+ if(gameMode==='versus'){if(playerWon)versusWins++;else versusLosses++;round++}
+ reset();cpuSpawnGrace=.5;playerInvincible=.6;
+ say(gameMode==='versus'?'¡RONDA '+round+'!':'¡LISTO!');
+}
+function switchEndlessCharacter(){
+ // Retain the wave and its current health; cancel only transient combat state.
+ const save={hp,charge,cpuHP,cpuKO,cpuPos:[...cpuPos],cpuCharacter,wasEngaged:engaged,cpuPower,cpuPowerElapsed,cpuPowerWait};
+ reset();
+ hp=save.hp||100;charge=unlimitedSuper?100:save.charge;cpuHP=save.cpuHP;cpuKO=save.cpuKO;cpuCharacter=save.cpuCharacter;cpuPos=save.cpuPos;engaged=save.wasEngaged;
+ cpuPower=save.cpuPower;cpuPowerElapsed=save.cpuPowerElapsed;cpuPowerWait=save.cpuPowerWait;cpuSpawnGrace=.35;playerInvincible=.6;
+ cpuWait=.75;cpuStun=.40;blocking=false;queuedNormal='';playerMove=cpuMove=null;hold=flight=knockback=null;powerUI();fightUI();say('¡CAMBIO DE PRIMO!');
+}
+function reviveEndless(){
+ // Children can keep the same run going after being knocked out.
+ hp=100;playerKOClock=0;playerInvincible=1.4;playerStun=0;
+ hold=flight=knockback=null;playerMove=cpuMove=null;cpuStun=.55;cpuWait=.8;pos=[0,0];vel=[0,0];
+ if(Math.hypot(cpuPos[0]-pos[0],cpuPos[1]-pos[1])<1.8)cpuPos=[2.5,0];
+ powerRemaining=cooldown=shock=0;queuedPower=false;charge=100;blocking=false;queuedNormal='';say('¡SIGUE JUGANDO!');
+}
+function updateCPUAbility(dt,dist){
+ cpuSpawnGrace=Math.max(0,cpuSpawnGrace-dt);playerInvincible=Math.max(0,playerInvincible-dt);cpuPowerHit=Math.max(0,cpuPowerHit-dt);
+ if(gameMode==='practice'||cpuCharacter==='CPU'||cpuKO>0||hp<=0||cpuMode!==1||!engaged)return;
+ if(cpuPower>0){cpuPower=Math.max(0,cpuPower-dt);cpuPowerElapsed+=dt;if(!cpuPower){cpuAutoGrab=cpuAutoFollow=false;cpuPowerWait=5.0}}
+ if(cpuPowerWind>0){cpuPowerWind=Math.max(0,cpuPowerWind-dt);if(cpuPowerWind===0&&!cpuStun&&!hold&&!flight){
+   cpuPower=powers[cpuCharacter].duration;cpuPowerElapsed=0;cpuPowerHit=.30;cpuGuard=false;cpuWait=.14;cpuAutoGrab=cpuCharacter==='Mateo';cpuAutoFollow=false;
+   hitSound(cpuCharacter==='Luca'?'lucaSuper':cpuCharacter==='Mateo'?'mateoSuper':'micaSuper');say('¡SÚPER RIVAL!');
+ }}
+ if(cpuPower>0||cpuPowerWind>0||cpuStun||hold||flight||cpuMove||cpuSpawnGrace>0)return;
+ cpuPowerWait=Math.max(0,cpuPowerWait-dt);
+ if(cpuPowerWait<=0&&dist<4.5){cpuPowerWind=.75;cpuPowerWait=5;cpuGuard=false;cpuWait=.85;say('¡CUIDADO, SÚPER!');if(gameMode==='versus')playGameVoice('activate',true,cpuCharacter)}
+}
 const timings={heavy:{wind:.38,contact:.49,end:1.02},airHit:{wind:.12,contact:.20,end:.43},doubleHit:{wind:.30,contact:.44,end:.83},hit:{wind:.23,contact:.31,end:.61},grab:{wind:.25,contact:.36,end:.72},elasticHit:{wind:.28,contact:.42,end:.73},elasticGrab:{wind:.31,contact:.48,end:.82}};
 function addCharge(n){charge=Math.min(100,charge+n)}
 function say(msg){notice=1.25;noticeText=msg}
@@ -307,6 +382,7 @@ let fxNoise=null,fxBus=null,fxOn=true,footTimer=0,cpuFootTimer=0,windTimer=0;
 function fxReady(){
  if(!fxOn||!audioCtx||audioCtx.state!=='running')return false;
  if(!fxBus){fxBus=audioCtx.createGain();fxBus.gain.value=.55;fxBus.connect(audioCtx.destination)}
+ if(fxBus)fxBus.gain.setTargetAtTime(gameVoice?.buffer? .35:.55,audioCtx.currentTime,.03);
  if(!fxNoise){fxNoise=audioCtx.createBuffer(1,Math.ceil(audioCtx.sampleRate*.8),audioCtx.sampleRate);let d=fxNoise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
  return true
 }
@@ -349,9 +425,9 @@ function updateMovementSounds(dt,active,cpuMoving){
 }
 function showImpact(w,kind){hitSound(kind);try{if(typeof navigator!=='undefined'&&navigator.vibrate)navigator.vibrate(kind==='throw'?35:kind==='guard'?12:20)}catch{}let p=fighterPos(w);impact={p:[...p],kind,t:.38};hitStop=kind==='guard'?.055:kind==='throw'?.1:.072;shake=kind==='throw'?.24:kind==='guard'?.07:.14}
 function damage(w,n,force=0,stun=.42,kind='hit'){
- if(w==='cpu'&&cpuKO>0||w==='player'&&hp<=0)return;
+ if(w==='cpu'&&(cpuKO>0||cpuSpawnGrace>0)||w==='player'&&(hp<=0||playerInvincible>0))return;
  let victim=fighterPos(w),att=fighterPos(w==='cpu'?'player':'cpu'),dir=norm([victim[0]-att[0],victim[1]-att[1]]);
- if(w==='cpu'){cpuHP=Math.max(0,cpuHP-n);cpuFlash=.25;playGameVoice('hurt',false,cpuCharacter);if(cpuHP<=0){hitSound('ko');cpuKO=2.3;cpuMove=null;cpuGuard=false;say('¡K.O.!')}}
+ if(w==='cpu'){cpuHP=Math.max(0,cpuHP-n);cpuFlash=.25;if(gameMode!=='endless')playGameVoice('hurt',false,cpuCharacter);if(cpuHP<=0){hitSound('ko');cpuKO=gameMode==='endless'?1.15:2.3;cpuMove=null;cpuGuard=false;if(gameMode==='endless'){defeated++;addCharge(18)}say('¡K.O.!')}}
  else{hp=Math.max(0,hp-n);playerFlash=.25;addCharge(5);playGameVoice('hurt');if(hp<=0){hitSound('ko');say('¡VUELVE A INTENTARLO!')}}
  setStun(w,stun);
  if(force)knockback={victim:w,from:[...victim],to:capPosition(victim.map((v,i)=>v+dir[i]*force)),t:0,duration:.17};
@@ -363,24 +439,27 @@ function fightUI(){
  $('chargeLabel').textContent=activeSuper()?'SÚPER ACTIVO':unlimitedSuper?'∞':Math.floor(charge)+'%';
  $('block').classList.toggle('held',playerGuard());
  $('notice').textContent=notice>0?noticeText:'';
- $('cpuState').textContent=cpuKO>0?'K.O.':hold?.victim==='cpu'?'AGARRADO':flight?.victim==='cpu'?'EN EL AIRE':cpuStun>0?'STUN':cpuGuard?'BLOQUEO':cpuMove?(cpuMove.elapsed<cpuMove.wind?'PREPARANDO':cpuMove.kind==='grab'?'AGARRE':'GOLPE'):'LISTO';
+ updateModeHUD();$('cpuState').textContent=cpuPowerWind>0?'⚠ SÚPER':cpuKO>0?'K.O.':hold?.victim==='cpu'?'AGARRADO':flight?.victim==='cpu'?'EN EL AIRE':cpuStun>0?'STUN':cpuGuard?'BLOQUEO':cpuMove?(cpuMove.elapsed<cpuMove.wind?'PREPARANDO':cpuMove.kind==='grab'?'AGARRE':'GOLPE'):'LISTO';
 }
 function activeSuper(){return powerRemaining>0}
 $('superToggle').onclick=()=>{unlimitedSuper=!unlimitedSuper;charge=unlimitedSuper?100:0;cooldown=0;$('superToggle').textContent=unlimitedSuper?'SÚPER: ∞':'SÚPER: CARGA';$('superToggle').setAttribute('aria-pressed',String(unlimitedSuper));powerUI();fightUI()};
-function resetCombat(){autoFollowup=automaticGrab=false;megaStepCooldown=megaStepWave=megaStepPhase=elasticIntro=0;charge=unlimitedSuper?100:0;hp=cpuHP=100;cpuPos=[2.25,0];cpuYaw=-Math.PI/2;cpuT=0;cpuWait=1.5;cpuStun=playerStun=0;cpuFlash=playerFlash=0;actionType=queuedNormal='';actionTime=queueTTL=0;blocking=false;superHit=notice=cpuKO=0;engaged=false;autoElastic=false;lastGuardAt=-10;guardWas=false;dash=dashCooldown=0;queuedDash=false;hitPressedAt=0;landingPlayer=landingCPU=0;knockback=null;tornadoHits=tornadoBounce=0;playerMove=cpuMove=hold=flight=impact=null;cpuGuard=false;hitStop=shake=comboCount=comboTimer=gameClock=cpuSequence=0;comboSide=cpuSide=-1;fightUI()}
-function queueAction(a){if(model&&hp>0){queuedNormal=a;queueTTL=.38}}
+function resetCombat(){resetEnemyPower();playerKOClock=0;playerInvincible=0;cpuSpawnGrace=0;autoFollowup=automaticGrab=false;megaStepCooldown=megaStepWave=megaStepPhase=elasticIntro=0;charge=unlimitedSuper?100:0;hp=cpuHP=100;cpuPos=[2.25,0];cpuYaw=-Math.PI/2;cpuT=0;cpuWait=1.5;cpuStun=playerStun=0;cpuFlash=playerFlash=0;actionType=queuedNormal='';actionTime=queueTTL=0;blocking=false;superHit=notice=cpuKO=0;engaged=false;autoElastic=false;lastGuardAt=-10;guardWas=false;dash=dashCooldown=0;queuedDash=false;hitPressedAt=0;landingPlayer=landingCPU=0;knockback=null;tornadoHits=tornadoBounce=0;playerMove=cpuMove=hold=flight=impact=null;cpuGuard=false;hitStop=shake=comboCount=comboTimer=gameClock=cpuSequence=0;comboSide=cpuSide=-1;fightUI()}
+function queueAction(a){if(model&&hp>0){queuedNormal=a;queueTTL=.48}}
 const hitButton=$('hit');
-hitButton.onpointerdown=e=>{e.preventDefault();armAudio();hitPressedAt=performance.now();hitButton.setPointerCapture(e.pointerId)};
+hitButton.onpointerdown=e=>{e.preventDefault();if(!startedMatch)beginMatch();armAudio();hitPressedAt=performance.now();try{hitButton.setPointerCapture(e.pointerId)}catch{}};
 hitButton.onpointerup=e=>{e.preventDefault();queueAction(performance.now()-hitPressedAt>330?'heavy':'hit');hitPressedAt=0};
-hitButton.onpointercancel=()=>hitPressedAt=0;hitButton.onclick=e=>{if(e.detail===0){armAudio();queueAction('hit')}};
-$('grab').onpointerdown=e=>{e.preventDefault();armAudio();queueAction('grab')};$('grab').onclick=e=>{if(e.detail===0){armAudio();queueAction('grab')}};
+hitButton.onpointercancel=hitButton.onlostpointercapture=()=>hitPressedAt=0;hitButton.onclick=e=>{if(e.detail===0){armAudio();queueAction('hit')}};
+$('grab').onpointerdown=e=>{e.preventDefault();if(!startedMatch)beginMatch();armAudio();queueAction('grab')};$('grab').onclick=e=>{if(e.detail===0){armAudio();queueAction('grab')}};
 if($('dash')){$('dash').onpointerdown=e=>{e.preventDefault();queuedDash=true};$('dash').onclick=e=>{if(e.detail===0)queuedDash=true}};
 if($('difficulty'))$('difficulty').onclick=()=>{difficulty=(difficulty+1)%3;$('difficulty').textContent=['FÁCIL','MEDIO','DIFÍCIL'][difficulty]};
 
 const blockButton=$('block');
 blockButton.onpointerdown=e=>{e.preventDefault();blockButton.setPointerCapture(e.pointerId);blocking=true};
-blockButton.onpointerup=blockButton.onpointercancel=blockButton.onlostpointercapture=()=>blocking=false;
-if($('cpuCharacter'))$('cpuCharacter').onchange=e=>{if(!models[e.target.value])return;cpuCharacter=e.target.value;stopGameVoice();reset();$('cpuName').textContent=cpuCharacter==='CPU'?'CPU':cpuCharacter.toUpperCase()};
+let blockPointer=null;
+blockButton.onpointerdown=e=>{e.preventDefault();blockPointer=e.pointerId;try{blockButton.setPointerCapture(e.pointerId)}catch{};blocking=true};
+function releaseBlock(e){if(e.pointerId===blockPointer){blocking=false;blockPointer=null}}
+blockButton.onpointerup=blockButton.onpointercancel=blockButton.onlostpointercapture=releaseBlock;if(typeof addEventListener==='function'){addEventListener('pointerup',releaseBlock,true);addEventListener('pointercancel',releaseBlock,true)}
+if($('cpuCharacter'))$('cpuCharacter').onchange=e=>{if(gameMode==='endless'||!models[e.target.value])return;cpuCharacter=e.target.value;stopGameVoice();reset();updateModeHUD()};
 $('cpuToggle').onclick=()=>{cpuMode=(cpuMode+1)%3;$('cpuToggle').textContent=['CPU: QUIETO','CPU: ACTIVO','CPU: BLOQUEO'][cpuMode];cpuMove=null;cpuGuard=false;cpuWait=.6};
 function startMove(w,kind){
  hitSound(kind.startsWith('elastic')||kind==='doubleHit'?'elastic':'swing');
@@ -393,9 +472,9 @@ function startMove(w,kind){
 }
 function resolveMove(w,m){
  let v=w==='player'?'cpu':'player',a=fighterPos(w),b=fighterPos(v),dist=Math.hypot(b[0]-a[0],b[1]-a[1]);
- let elastic=m.kind.startsWith('elastic')||m.kind==='doubleHit',heavy=m.kind==='heavy',grab=m.kind.toLowerCase().includes('grab'),mega=w==='player'&&isMega();
+ let elastic=m.kind.startsWith('elastic')||m.kind==='doubleHit',heavy=m.kind==='heavy',grab=m.kind.toLowerCase().includes('grab'),mega=actorMega(w);
  let reach=elastic?(grab?3.35:3.85):grab?(mega?1.65:1.22):(mega?1.85:1.42);
- if(mega&&heavy){shock=1;superHit=.65;if(dist<2.5&&cpuKO<=0&&!isAir(v)){if(isGuard(v)){showImpact(v,'guard');setStun(w,.66);say('¡PISOTÓN BLOQUEADO!')}else{damage(v,28,.88,.65);say('¡PISOTÓN!')}}else say('FUERA DE ALCANCE');return}
+ if(mega&&heavy){if(w==='player'){shock=1;superHit=.65}else cpuPowerHit=.75;if(dist<2.5&&cpuKO<=0&&!isAir(v)&&!(v==='player'&&dash>0)){if(isGuard(v)){showImpact(v,'guard');setStun(w,.66);say('¡PISOTÓN BLOQUEADO!')}else{damage(v,w==='player'?28:15,.88,.65,'heavy');say('¡PISOTÓN!')}}else if(w==='player')say('FUERA DE ALCANCE');return}
  let angle=Math.atan2(b[0]-a[0],b[1]-a[1]);
  if(dist>reach||Math.cos(angle-fighterYaw(w))<.25||(isAir(v)&&m.kind!=='airHit')||(v==='player'&&dash>0)||(v==='cpu'?cpuKO>0:hp<=0)){if(w==='player')say('FUERA DE ALCANCE');return}
  if(!grab&&isGuard(v)){
@@ -403,15 +482,15 @@ function resolveMove(w,m){
   if(v==='player'){addCharge(12);say(perfect?'¡BLOQUEO PERFECTO!':'¡BLOQUEO! CONTRAATACA')}else say('¡BLOQUEADO!');return
  }
  if(grab){
-  hold={owner:w,victim:v,automatic:w==='player'&&elastic&&automaticGrab,t:0,duration:elastic?.58:.49,elastic,mega,angle,start:[...b],side:m.side};
-  if(w==='player')automaticGrab=false;setStun(v,.9);if(v==='cpu')cpuGuard=false;
+  hold={owner:w,victim:v,automatic:elastic&&(w==='player'?automaticGrab:cpuAutoGrab),t:0,duration:elastic?.58:.49,elastic,mega,angle,start:[...b],side:m.side};
+  if(w==='player')automaticGrab=false;else cpuAutoGrab=false;setStun(v,.9);if(v==='cpu')cpuGuard=false;
   if(w==='player'){playerMove=null;vel=[0,0]}else cpuMove=null;
   showImpact(v,'grab');say(elastic?'¡AGARRE ELÁSTICO!':'¡AGARRE!');return
  }
  let count=w==='player'?++comboCount:1;if(w==='player')comboTimer=1.05;
- let finisher=count%3===0, n=w==='player'?(mega?(heavy?35:finisher?31:25):elastic?(m.kind==='doubleHit'?28:18):heavy?19:10+(finisher?7:count>1?3:0)):8;
- damage(v,n,mega?.82:elastic?.64:finisher||heavy?.66:.37,mega?.58:heavy?.58:.42);
- if(w==='player'){if(m.superFollowup)playGameVoice('super',true);else if(count%2===1)playGameVoice('hit')}else playGameVoice('hit',false,cpuCharacter)
+ let finisher=count%3===0, n=w==='player'?(mega?(heavy?35:finisher?31:25):elastic?(m.kind==='doubleHit'?28:18):heavy?19:10+(finisher?7:count>1?3:0)):(gameMode==='practice'?8:(mega?13:elastic?11:heavy?12:7)+Math.min(4,Math.floor((wave-1)/3))+difficulty);
+ damage(v,n,mega?.82:elastic?.64:finisher||heavy?.66:.37,mega?.58:heavy?.58:.42,heavy||mega?'heavy':'hit');
+ if(w==='player'){if(m.superFollowup)playGameVoice('super',true);else if(count%2===1)playGameVoice('hit')}else if(gameMode!=='endless')playGameVoice('hit',false,cpuCharacter)
  if(w==='player'&&!activeSuper())addCharge(14);
  if(w==='player'&&cpuHP>0)say(elastic?'¡PUÑO ELÁSTICO!':count>1?'¡COMBO ×'+count+'!':mega?'¡GOLPE MEGA!':'¡GOLPE!');
  else if(w==='cpu'&&hp>0)say('¡CUIDADO!');
@@ -425,12 +504,14 @@ notice=Math.max(0,notice-dt);cpuFlash=Math.max(0,cpuFlash-dt);playerFlash=Math.m
  if(impact){impact.t-=dt;if(impact.t<=0)impact=null}shake=Math.max(0,shake-dt*1.8);comboTimer-=dt;if(comboTimer<=0)comboCount=0;
  queueTTL-=dt;if(queueTTL<=0)queuedNormal='';
  if(Math.hypot(jx,jy)>.12||queuedNormal||blocking||keys.size||active)engaged=true;
- if(cpuKO>0){cpuKO=Math.max(0,cpuKO-dt);if(cpuKO===0){cpuHP=100;cpuPos=[2.25,0];cpuWait=1.4;cpuStun=0;cpuGuard=false;flight=null}}
+ if(hp<=0&&gameMode!=='practice'){playerKOClock+=dt;if(playerKOClock>1.45){if(gameMode==='endless')reviveEndless();else restartRound(false)}fightUI();return false}
+ if(cpuKO>0){cpuKO=Math.max(0,cpuKO-dt);if(cpuKO===0){if(gameMode==='endless')spawnWave();else if(gameMode==='versus')restartRound(true);else{cpuHP=100;cpuPos=[2.25,0];cpuWait=1.4;cpuStun=0;cpuGuard=false;flight=null}}}
  if(cpuMode===2&&!cpuMove&&!cpuStun&&!hold&&!flight&&cpuKO<=0)cpuGuard=true;
  if(cpuMode===0)cpuGuard=false;
  if(autoElastic&&isElastic()&&!playerMove&&!playerStun&&!hold&&!flight&&cpuKO<=0&&Math.hypot(cpuPos[0]-pos[0],cpuPos[1]-pos[1])<3.35){queuedNormal='';queueTTL=0;autoElastic=false;startMove('player','elasticGrab');if(playerMove){playerMove.wind=.14;playerMove.contact=.28;playerMove.end=.56;playerMove.fastStart=true}}
  if(hold?.victim==='player'&&hold.t>.12&&hold.t<.36&&(blocking||keys.has('KeyK'))&&!guardWas){let owner=hold.owner;hold=null;playerStun=.08;setStun(owner,.55);say('¡ESCAPE!')}
  if(autoFollowup&&isElastic()&&!playerMove&&!playerStun&&!hold&&!flight&&cpuKO<=0){autoFollowup=false;startMove('player','elasticHit');if(playerMove)playerMove.superFollowup=true}
+ if(cpuAutoFollow&&cpuIsElastic()&&!cpuMove&&!cpuStun&&!hold&&!flight&&hp>0){cpuAutoFollow=false;startMove('cpu','elasticHit')}
  if(queuedNormal&&elasticIntro<=0&&!playerMove&&!playerStun&&!hold&&!flightPlayer()&&!playerGuard()&&!dash&&(h<.15||queuedNormal==='hit')&&hp>0&&!(active&&character==='Luca')){
   startMove('player',isElastic()?(queuedNormal==='grab'?'elasticGrab':'elasticHit'):h>.15?'airHit':queuedNormal);queuedNormal='';queueTTL=0
  }
@@ -440,8 +521,8 @@ notice=Math.max(0,notice-dt);cpuFlash=Math.max(0,cpuFlash-dt);playerFlash=Math.m
   m.elapsed+=dt;
   if(!m.done&&!m.kind.startsWith('elastic')&&m.kind!=='doubleHit'){
    let v=w==='player'?'cpu':'player',a=fighterPos(w),b=fighterPos(v),d=Math.hypot(b[0]-a[0],b[1]-a[1])||.001;
-   let reach=w==='player'&&isMega()?1.08:.65,limit=w==='player'&&isMega()?1.86:1.45;
-   if(m.elapsed>=m.wind*.72&&m.elapsed<=m.contact&&d<limit&&d>reach){let step=Math.min(d-reach,dt*(w==='player'&&isMega()?8:10));setFighterPos(w,a.map((x,i)=>x+(b[i]-x)/d*step));}
+   let reach=actorMega(w)?1.08:.65,limit=actorMega(w)?1.86:1.45;
+   if(m.elapsed>=m.wind*.72&&m.elapsed<=m.contact&&d<limit&&d>reach){let step=Math.min(d-reach,dt*(actorMega(w)?8:10));setFighterPos(w,a.map((x,i)=>x+(b[i]-x)/d*step));}
   }
   if(!m.done&&m.elapsed>=m.contact){m.done=true;resolveMove(w,m)}
   if(m.elapsed>=m.end){if(w==='player'&&m===playerMove)playerMove=null;if(w==='cpu'&&m===cpuMove)cpuMove=null}
@@ -454,14 +535,14 @@ notice=Math.max(0,notice-dt);cpuFlash=Math.max(0,cpuFlash-dt);playerFlash=Math.m
   setFighterPos(v,mix(g.start,target,pull));setFacing(v,a+Math.PI);setFacing(g.owner,a);
   if(g.t>=g.duration){hitSound('launch');
    let dir=[Math.sin(a),Math.cos(a)],from=[...fighterPos(v)],range=g.elastic?2.30:g.mega?2.25:1.65;
-   flight={victim:v,owner:g.owner,automatic:g.automatic,from,to:capPosition(from.map((x,i)=>x+dir[i]*range)),t:0,duration:.55,height:g.mega?1.35:1.0,damage:g.owner==='player'?(g.mega?34:g.elastic?27:18):14};
+   flight={victim:v,owner:g.owner,automatic:g.automatic,from,to:capPosition(from.map((x,i)=>x+dir[i]*range)),t:0,duration:.55,height:g.mega?1.35:1.0,damage:g.owner==='player'?(g.mega?34:g.elastic?27:18):(gameMode==='practice'?14:g.mega?19:g.elastic?17:13)};
    if(g.owner==='player'&&!active)addCharge(23);hold=null;
    say(g.elastic?'¡LANZAMIENTO ELÁSTICO!':'¡LANZAMIENTO!');
   }
  }
  if(flight){
   let f=flight;f.t+=dt;let u=clamp(f.t/f.duration);setFighterPos(f.victim,mix(f.from,f.to,ease(u)));
-  if(u===1){flight=null;if(f.victim==='player')landingPlayer=.75;else landingCPU=.75;damage(f.victim,f.damage,0,.68,'throw');if(f.victim==='cpu'&&cpuHP>0){say('¡TOMA!');if(f.automatic&&isElastic())autoFollowup=true}}
+  if(u===1){flight=null;if(f.victim==='player')landingPlayer=.75;else landingCPU=.75;damage(f.victim,f.damage,0,.68,'throw');if(f.victim==='cpu'&&cpuHP>0){say('¡TOMA!');if(f.automatic&&isElastic())autoFollowup=true}else if(f.automatic&&cpuIsElastic())cpuAutoFollow=true}
  }
  let dx=cpuPos[0]-pos[0],dz=cpuPos[1]-pos[1],dist=Math.hypot(dx,dz)||.001;
  if(active&&character==='Mica'&&powerAmount>.4&&speed>.20&&!playerMove&&!playerStun&&!hold&&!flight&&hp>0){
@@ -475,15 +556,29 @@ notice=Math.max(0,notice-dt);cpuFlash=Math.max(0,cpuFlash-dt);playerFlash=Math.m
   else{tornadoHits++;tornadoBounce=.21;hurtCPU(13,.85);superHit=.48;if(cpuHP>0){say('¡TORNADO!');if(tornadoHits%3===0){let from=[...cpuPos],direction=norm([cpuPos[0]-pos[0],cpuPos[1]-pos[1]]);knockback=null;flight={victim:'cpu',owner:'player',from,to:capPosition(from.map((x,i)=>x+direction[i]*1.1)),t:0,duration:.62,height:1.3,damage:7}}}}
  }
  if(shock>.9&&active&&character==='Mica'&&dist<2.5&&superHit<=0&&cpuKO<=0&&!hold&&!flight){if(isGuard('cpu')){showImpact('cpu','guard');say('¡PISOTÓN BLOQUEADO!')}else{hurtCPU(22,1);say('¡PISOTÓN!')}superHit=.65}
+ updateCPUAbility(dt,dist);
  let cpuMoving=false;
  if(cpuKO<=0&&hp>0&&!hold&&!flight){
   if(!cpuMove)cpuYaw=Math.atan2(-dx,-dz);
   cpuWait=Math.max(0,cpuWait-dt);
   if(cpuStun>0){cpuMove=null;cpuGuard=false}
-  else if(cpuMode===1&&engaged&&!cpuMove){
-   if(dist>1.13){cpuGuard=false;let sp=Math.min([1.1,1.65,2.45][difficulty],Math.max(0,(dist-1.10)*4));cpuPos=capPosition(cpuPos.map((v,i)=>v-(i===0?dx:dz)/dist*sp*dt));cpuMoving=sp>.12}
-   else if(cpuGuard&&cpuWait<=0){cpuGuard=false;cpuWait=.35}
-   else if(!cpuGuard&&cpuWait<=0){cpuSequence++;if(cpuSequence%3===0){cpuGuard=true;cpuWait=1.0}else{startMove('cpu',cpuSequence%4===2?'grab':'hit');cpuWait=[2.0,1.35,.78][difficulty]}}
+  else if(cpuMode===1&&engaged&&!cpuMove&&cpuPowerWind<=0&&cpuSpawnGrace<=0){
+   const tornadoCPU=cpuCharacter==='Luca'&&cpuPower>0,megaCPU=cpuIsMega(),elasticCPU=cpuIsElastic(),targetDist=tornadoCPU?.65:elasticCPU?2.4:megaCPU?1.4:1.13;
+   if(tornadoCPU&&dist<1.22&&cpuPowerHit<=0){cpuPowerHit=.65;if(playerGuard()){showImpact('player','guard');setStun('cpu',.55);say('¡TORNADO BLOQUEADO!')}else if(dash<=0){damage('player',9,.67,.32);say('¡TORNADO RIVAL!')}}
+   if(dist>targetDist){
+    cpuGuard=false;let sp=Math.min(tornadoCPU?5.4:(megaCPU?.68:1)*([1.1,1.65,2.45][difficulty]+(gameMode==='endless'?Math.min(.7,wave*.065):0)),Math.max(0,(dist-targetDist+.03)*4));cpuPos=capPosition(cpuPos.map((v,i)=>v-(i===0?dx:dz)/dist*sp*dt));cpuMoving=sp>.12;
+    if(megaCPU&&cpuMoving){cpuStepClock+=dt*Math.max(1,sp*1.8);if(cpuStepClock>.76){cpuStepClock=0;hitSound('megafoot');if(dist<1.9&&!playerGuard()&&dash<=0){setStun('player',.22);showImpact('player','step')}}}
+   }else if(!tornadoCPU){
+    if(cpuGuard&&cpuWait<=0){cpuGuard=false;cpuWait=.35}
+    else if(!cpuGuard&&cpuWait<=0){
+      cpuSequence++;const wait=[2.0,1.35,.78][difficulty];
+      if(elasticCPU&&(cpuAutoGrab||cpuSequence%3===2)){startMove('cpu','elasticGrab');cpuWait=wait}
+      else if(elasticCPU){startMove('cpu','elasticHit');cpuWait=wait}
+      else if(megaCPU){startMove('cpu',cpuSequence%2===0?'heavy':cpuSequence%3===0?'grab':'hit');cpuWait=wait+.32}
+      else if(cpuSequence%3===0){cpuGuard=true;cpuWait=1.0}
+      else{startMove('cpu',cpuSequence%4===2?'grab':'hit');cpuWait=wait}
+    }
+   }
   }
   if(dist<.67&&dist>.005){cpuPos=capPosition([pos[0]+dx/dist*.67,pos[1]+dz/dist*.67])}
  }
@@ -492,7 +587,7 @@ notice=Math.max(0,notice-dt);cpuFlash=Math.max(0,cpuFlash-dt);playerFlash=Math.m
 }
 function targetPose(w,p,grip=false){
  let v=w==='player'?'cpu':'player',a=fighterPos(w),b=fighterPos(v),ang=fighterYaw(w),dx=b[0]-a[0],dz=b[1]-a[1];
- let sc=w==='player'?heights[character]*(isMega()?2.15:1):heights[cpuCharacter],vs=v==='player'?heights[character]*(isMega()?2.15:1):heights[cpuCharacter];
+ let sc=w==='player'?heights[character]*(isMega()?2.15:1):heights[cpuCharacter]*(cpuIsMega()?2.15:1),vs=v==='player'?heights[character]*(isMega()?2.15:1):heights[cpuCharacter]*(cpuIsMega()?2.15:1);
  let distance=Math.hypot(dx,dz)||.001,forward=Math.sin(ang)*dx+Math.cos(ang)*dz,side=Math.cos(ang)*dx-Math.sin(ang)*dz;
  // Surface of the target, not its centre; account for wrist/knuckle length and size.
  let surface=(grip?.12:.22)*(v==='player'&&isMega()?1.4:1),offset=(surface+.065*sc)/sc;
@@ -521,18 +616,61 @@ function powerUI(){
  $('powerTime').textContent=powerRemaining>0?powerRemaining.toFixed(1)+'s':cooldown>0?cooldown.toFixed(1)+'s':charge>=100?'LISTO':unlimitedSuper?'∞':Math.floor(charge)+'%';
  $('charge').style.width=(100*(powerRemaining>0?powerRemaining/p.duration:charge/100))+'%';
 }
-pbtn.onpointerdown=e=>{e.preventDefault();if(!pbtn.disabled){armAudio();if(character==='Luca')playGameVoice('super',true);queuedPower=true}};pbtn.onclick=e=>{if(e.detail===0&&!pbtn.disabled){armAudio();if(character==='Luca')playGameVoice('super',true);queuedPower=true}};
-function reset(){resetCombat();powerRemaining=cooldown=powerElapsed=shock=0;queuedPower=false;wasAirborne=false;powerUI();pos=[0,0];vel=[0,0];h=0;vy=0;yaw=0;cam=[0,0];clip='idle';prev='';ct=0;fade=1}
+pbtn.onpointerdown=e=>{e.preventDefault();if(!pbtn.disabled){if(!startedMatch)beginMatch();armAudio();if(character==='Luca')playGameVoice('super',true);queuedPower=true}};pbtn.onclick=e=>{if(e.detail===0&&!pbtn.disabled){armAudio();if(character==='Luca')playGameVoice('super',true);queuedPower=true}};
+function reset(){clearInput();resetCombat();powerRemaining=cooldown=powerElapsed=shock=0;queuedPower=false;wasAirborne=false;powerUI();pos=[0,0];vel=[0,0];h=0;vy=0;yaw=0;cam=[0,0];clip='idle';prev='';ct=0;fade=1}
 if($('startMatch'))$('startMatch').onclick=beginMatch;
 if($('sfxToggle'))$('sfxToggle').onclick=()=>{fxOn=!fxOn;$('sfxToggle').textContent=fxOn?'SFX: SÍ':'SFX: NO'};
 if($('musicToggle'))$('musicToggle').onclick=()=>{musicEnabled=!musicEnabled;$('musicToggle').textContent=musicEnabled?'♫ MÚSICA: SÍ':'♫ MÚSICA: NO';if(musicEnabled){armAudio();startMusic()}else stopMusic()};
-const chipButtons=[...document.querySelectorAll('.chip')];chipButtons.forEach(b=>b.onclick=()=>{if(!models[b.dataset.char])return;stopGameVoice();character=b.dataset.char;model=models[character];armAudio();chipButtons.forEach(c=>c.classList.toggle('active',c===b));reset();if(!startedMatch)beginMatch();else playGameVoice('intro',true)});$('reset').onclick=reset;
-addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyE'&&!e.repeat){armAudio();queuedPower=true}if(e.code==='KeyQ'&&!e.repeat)queuedDash=true;if(e.code==='KeyJ'&&!e.repeat){armAudio();hitPressedAt=performance.now()}if(e.code==='KeyL'&&!e.repeat)queueAction('grab')});addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyJ'&&hitPressedAt){queueAction(performance.now()-hitPressedAt>330?'heavy':'hit');hitPressedAt=0}});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMusic();stopGameVoice();cancelUnlock();keys.clear();jx=jy=0;sprint=blocking=false;joystick=null;$('knob').style.transform='translate(-50%,-50%)'}});addEventListener('blur',()=>{stopMusic();stopGameVoice();keys.clear();hitPressedAt=0;jx=jy=0;sprint=false;blocking=false;joystick=null;$('knob').style.transform='translate(-50%,-50%)'});
-let joy=$('joy');function joyMove(e){let r=joy.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,max=r.width*.31,d=Math.hypot(x,y),factor=d>max?max/d:1;jx=x*factor/max;jy=y*factor/max;$('knob').style.transform=`translate(calc(-50% + ${x*factor}px),calc(-50% + ${y*factor}px))`}
-joy.onpointerdown=e=>{armAudio();if(joystick!==null)return;joystick=e.pointerId;joy.setPointerCapture(e.pointerId);joyMove(e)};joy.onpointermove=e=>{if(e.pointerId===joystick)joyMove(e)};function release(e){if(e.pointerId===joystick){joystick=null;jx=jy=0;$('knob').style.transform='translate(-50%,-50%)'}}joy.onpointerup=joy.onpointercancel=joy.onlostpointercapture=release;
-let sb=$('sprint');sb.onpointerdown=e=>{sb.setPointerCapture(e.pointerId);sprint=true};sb.onpointerup=sb.onpointercancel=sb.onlostpointercapture=()=>sprint=false;
+const modeButtons=[...document.querySelectorAll('.mode-tab')];
+function syncModes(){
+ for(const button of modeButtons){const active=button.dataset.mode===gameMode;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))}
+ const rival=$('cpuCharacter');if(rival){for(const button of document.querySelectorAll('.rival-chip')){const active=button.dataset.rival===rival.value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))}}
+}
+modeButtons.forEach(button=>button.onclick=()=>{if(!model)return;clearInput();stopGameVoice();setGameMode(button.dataset.mode);syncModes()});
+const chipButtons=[...document.querySelectorAll('.chip')];chipButtons.forEach(b=>b.onclick=()=>{if(!models[b.dataset.char])return;stopGameVoice();character=b.dataset.char;model=models[character];armAudio();chipButtons.forEach(c=>c.classList.toggle('active',c===b));if(gameMode==='endless')switchEndlessCharacter();else reset();if(!startedMatch)beginMatch();else playGameVoice('intro',true)});$('reset').onclick=()=>{resetModeProgress();if(gameMode==='endless')cpuCharacter=shadows[0];reset();updateModeHUD()};
+addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyE'&&!e.repeat){armAudio();queuedPower=true}if(e.code==='KeyQ'&&!e.repeat)queuedDash=true;if(e.code==='KeyJ'&&!e.repeat){armAudio();hitPressedAt=performance.now()}if(e.code==='KeyL'&&!e.repeat)queueAction('grab')});addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyJ'&&hitPressedAt){queueAction(performance.now()-hitPressedAt>330?'heavy':'hit');hitPressedAt=0}});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMusic();stopGameVoice();cancelUnlock();clearInput()}});addEventListener('blur',()=>{stopMusic();stopGameVoice();clearInput()});
+let joy=$('joy'),joyTouch=null,sprintPointer=null;
+function resetJoy(){
+ const id=joystick;joystick=null;joyTouch=null;jx=jy=0;
+ $('knob').style.transform='translate(-50%,-50%)';
+ try{if(id!==null&&joy.hasPointerCapture(id))joy.releasePointerCapture(id)}catch{}
+}
+function clearInput(){
+ keys.clear();resetJoy();sprint=false;sprintPointer=null;blocking=false;hitPressedAt=0;queuedDash=false;queuedNormal='';queueTTL=0;blockPointer=null;
+}
+function joyMove(e){
+ const r=joy.getBoundingClientRect(),max=Math.max(1,Math.min(r.width,r.height)*.31),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,d=Math.hypot(x,y),factor=d>max?max/d:1;
+ jx=x*factor/max;jy=y*factor/max;
+ $('knob').style.transform=`translate(calc(-50% + ${x*factor}px),calc(-50% + ${y*factor}px))`;
+}
+joy.onpointerdown=e=>{
+ e.preventDefault();if(!startedMatch)beginMatch();armAudio();
+ if(joystick!==null&&e.pointerId!==joystick){if(e.pointerType==='touch')return;resetJoy()}
+ joystick=e.pointerId;joyTouch=e.pointerType==='touch'?-1:null;
+ try{joy.setPointerCapture(e.pointerId)}catch{}
+ joyMove(e)
+};
+joy.onpointermove=e=>{
+ if(e.pointerId!==joystick)return;
+ if(e.pointerType==='mouse'&&e.buttons===0){resetJoy();return}
+ e.preventDefault();joyMove(e)
+};
+function release(e){if(e.pointerId===joystick)resetJoy()}
+joy.onpointerup=joy.onpointercancel=joy.onlostpointercapture=release;
+// Capture end before any button stops propagation. Handles a finger released over the HUD or outside the joystick.
+addEventListener('pointerup',release,true);addEventListener('pointercancel',release,true);
+addEventListener('pointerout',e=>{if(e.pointerId===joystick&&e.pointerType==='mouse'&&!e.relatedTarget&&!e.buttons)resetJoy()},true);
+document.addEventListener('touchstart',e=>{if(joyTouch===-1&&joystick!==null){for(const t of e.changedTouches){if(joy.contains(t.target)){joyTouch=t.identifier;break}}}},{passive:true,capture:true});
+function touchRelease(e){if(joystick!==null&&joyTouch!==null&&(e.touches.length===0||Array.from(e.changedTouches).some(t=>t.identifier===joyTouch||(joyTouch===-1&&joy.contains(t.target)))))resetJoy()}
+document.addEventListener('touchend',touchRelease,{passive:true,capture:true});
+document.addEventListener('touchcancel',touchRelease,{passive:true,capture:true});
+addEventListener('pagehide',clearInput);addEventListener('orientationchange',clearInput);addEventListener('contextmenu',clearInput);
+let sb=$('sprint');sb.onpointerdown=e=>{e.preventDefault();armAudio();if(sprintPointer!==null)return;sprintPointer=e.pointerId;sprint=true;try{sb.setPointerCapture(e.pointerId)}catch{}};
+function releaseSprint(e){if(e.pointerId===sprintPointer){sprint=false;sprintPointer=null}}
+sb.onpointerup=sb.onpointercancel=sb.onlostpointercapture=releaseSprint;
+addEventListener('pointerup',releaseSprint,true);addEventListener('pointercancel',releaseSprint,true);
 function step(now){let dt=Math.min((now-last)*.001,.045);last=now;requestAnimationFrame(step);if(!model)return;
-if(kidMode&&hp<=0){kidRespawn+=dt;if(kidRespawn>=1.3){kidRespawn=0;reset()}}else kidRespawn=0;
+if(kidMode&&hp<=0&&gameMode==='practice'){kidRespawn+=dt;if(kidRespawn>=1.3){kidRespawn=0;reset()}}else kidRespawn=0;
 if(hitStop>0){hitStop=Math.max(0,hitStop-dt);dt=0}
 let pwr=powers[character];if(queuedPower&&hp>0&&(unlimitedSuper||(powerRemaining<=0&&cooldown<=0&&charge>=100))){hitSound(character==='Luca'?'lucaSuper':character==='Mateo'?'mateoSuper':'micaSuper');charge=unlimitedSuper?100:0;powerRemaining=pwr.duration;powerElapsed=0;if(character==='Mica')shock=.85;if(character==='Mateo'){playGameVoice('activate',true);vel=[0,0];autoElastic=true;automaticGrab=true;autoFollowup=false;elasticIntro=0}}queuedPower=false;
 if(powerRemaining>0){powerRemaining=Math.max(0,powerRemaining-dt);powerElapsed+=dt;if(powerRemaining===0){autoElastic=false;autoFollowup=automaticGrab=false;elasticIntro=0;cooldown=unlimitedSuper?0:pwr.cooldown;if(unlimitedSuper)charge=100}}else cooldown=Math.max(0,cooldown-dt);
@@ -549,8 +687,27 @@ let acc=desired>0?16:22;let a=1-Math.exp(-acc*dt);vel=mix(vel,input.map(x=>x*des
 // The arena is ground-based. Airborne motion is reserved for throws.
 queuedJump=false;h=0;vy=0;wasAirborne=false;
 let cpuMoving=updateCombat(dt,active,powerAmount);updateMovementSounds(dt,active,cpuMoving);let guard=playerGuard(),attackPose=actorPose('player');let fighting=!!attackPose&&attackPose.kind!=='ready';let next=h>0.005?'jump':!fighting&&speed>.13?(speed>2.5?'run':'walk'):'idle';if(next!==clip){prev=clip;pt=ct;clip=next;ct=0;fade=0}$('status').textContent=playerStun>0?'STUN':hold?.victim==='player'?'AGARRADO':hold?.owner==='player'?'LANZANDO':guard?'BLOQUEO':playerMove?(playerMove.elapsed<playerMove.wind?'PREPARANDO':playerMove.kind.toLowerCase().includes('grab')?'AGARRE':'GOLPE'):active?pwr.name:clip.toUpperCase();ct+=dt*(clip==='jump'?2.208/.72:clip==='run'?Math.max(.6,speed/4.1):clip==='walk'?Math.max(.6,speed/1.8):1);pt+=dt;fade=Math.min(1,fade+dt/.15);let renderedModel=character==='Mica'&&powerAmount>.30&&models.MegaMica?models.MegaMica:model;skin(renderedModel,clip,ct,prev,pt,fade,0,attackPose);
-let dpr=Math.min(devicePixelRatio,1.65),w=Math.round(canvas.clientWidth*dpr),hh=Math.round(canvas.clientHeight*dpr);if(canvas.width!==w||canvas.height!==hh){canvas.width=w;canvas.height=hh}gl.viewport(0,0,w,hh);gl.enable(gl.DEPTH_TEST);gl.clearColor(.63,.65,.67,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);let aspect=w/hh;let cp=cpuKO>0?pos:[(pos[0]+cpuPos[0])*.5,(pos[1]+cpuPos[1])*.5];cam=mix(cam,cp,1-Math.exp(-6*dt));let mega=character==="Mica"?powerAmount:0,twirl=character==="Luca"?powerAmount:0,spread=Math.hypot(cpuPos[0]-pos[0],cpuPos[1]-pos[1]),dist=(aspect<1?6.3:5.6)+mega*.95+twirl*.24+Math.max(0,spread-2)*(aspect<1?1.05:.48),eye=[cam[0]+Math.sin(now*.062)*shake,3.7+mega*.72+twirl*.2+Math.cos(now*.081)*shake*.35,cam[1]+dist],look=[cam[0],.68+mega*.68+twirl*.14+h*.30,cam[1]],vp=mul(perspective(43*Math.PI/180,aspect,.1,70),view(eye,look));
-draw(floor,trs([0,-.015,0],[0,0,0,1],[1,1,1]),vp,white,3,[.68,.70,.72,1]);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw(shadow,trs([cpuPos[0],.003,cpuPos[1]],[0,0,0,1],[1.1,1,.76]),vp,white,1,[1,1,1,1]);draw(shadow,trs([pos[0],.002,pos[1]],[0,0,0,1],[1.1+h*.35,1, .76+h*.3]),vp,white,1,[1,1,1,Math.max(.25,1-h*.55)]);gl.depthMask(true);gl.disable(gl.BLEND);if(cpuKO<=0){let cpu=models[cpuCharacter]||models.CPU,ap=actorPose('cpu');skin(cpu,cpuMoving&&(!ap||ap.kind==='ready')?'walk':'idle',cpuT,'',0,1,0,ap);let grey=cpuCharacter==='CPU',csc=heights[cpuCharacter],col=mix(grey?(cpuGuard?[.39,.56,.66,1]:[.37,.40,.44,1]):[1,1,1,1],[1,.10,.12,1],.32*ease(cpuFlash/.25));draw(cpu.g,trs([cpuPos[0],flightHeight('cpu'),cpuPos[1]],qmul(spinQ(cpuYaw),bodyTilt('cpu')),[csc,csc,csc]),vp,grey?white:cpu.texture,grey?5:0,col)}let sc=heights[character]*(character==='Mica'?1+1.15*powerAmount:1),rot=yaw;
+let dpr=Math.min(devicePixelRatio,1.65),w=Math.round(canvas.clientWidth*dpr),hh=Math.round(canvas.clientHeight*dpr);if(canvas.width!==w||canvas.height!==hh){canvas.width=w;canvas.height=hh}gl.viewport(0,0,w,hh);gl.enable(gl.DEPTH_TEST);gl.clearColor(.63,.65,.67,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);let aspect=w/hh;let cp=cpuKO>0?pos:[(pos[0]+cpuPos[0])*.5,(pos[1]+cpuPos[1])*.5];cam=mix(cam,cp,1-Math.exp(-6*dt));let mega=character==="Mica"?powerAmount:0,cameraMega=Math.max(mega,cpuIsMega()?ease(Math.min(cpuPowerElapsed/.32,cpuPower/.42)):0),twirl=character==="Luca"?powerAmount:0,spread=Math.hypot(cpuPos[0]-pos[0],cpuPos[1]-pos[1]),dist=(aspect<1?6.3:5.6)+cameraMega*.95+twirl*.24+Math.max(0,spread-2)*(aspect<1?1.05:.48),eye=[cam[0]+Math.sin(now*.062)*shake,3.7+cameraMega*.72+twirl*.2+Math.cos(now*.081)*shake*.35,cam[1]+dist],look=[cam[0],.68+cameraMega*.68+twirl*.14+h*.30,cam[1]],vp=mul(perspective(43*Math.PI/180,aspect,.1,70),view(eye,look));
+draw(floor,trs([0,-.015,0],[0,0,0,1],[1,1,1]),vp,white,3,[.68,.70,.72,1]);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw(shadow,trs([cpuPos[0],.003,cpuPos[1]],[0,0,0,1],[1.1,1,.76]),vp,white,1,[1,1,1,1]);draw(shadow,trs([pos[0],.002,pos[1]],[0,0,0,1],[1.1+h*.35,1, .76+h*.3]),vp,white,1,[1,1,1,Math.max(.25,1-h*.55)]);gl.depthMask(true);gl.disable(gl.BLEND);if(cpuKO<=0){
+ let ep=cpuPower>0?ease(Math.min(cpuPowerElapsed/.32,cpuPower/.42)):0,megaCPU=cpuIsMega()?ep:0,twirlCPU=cpuCharacter==='Luca'?ep:0;
+ let cpuBase=models[cpuCharacter]||models.CPU,cpu=megaCPU>.30&&models.MegaMica?models.MegaMica:cpuBase,ap=actorPose('cpu');
+ skin(cpu,cpuMoving&&(!ap||ap.kind==='ready')?(twirlCPU>.1?'run':'walk'):'idle',cpuT,'',0,1,0,ap);
+ let grey=gameMode==='endless'||cpuCharacter==='CPU',csc=heights[cpuCharacter]*(1+1.15*megaCPU),s=csc*(1-.78*twirlCPU);
+ let col=mix(grey?(cpuGuard?[.40,.53,.58,1]:[.49,.51,.53,1]):[1,1,1,1],[1,.10,.12,1],.32*ease(cpuFlash/.25));
+ let cy=flightHeight('cpu'),rot=cpuYaw+cpuPowerElapsed*38*twirlCPU;
+ if(twirlCPU<.68)draw(cpu.g,trs([cpuPos[0],cy,.0+cpuPos[1]],qmul(spinQ(rot),bodyTilt('cpu')),[s*(1+.18*megaCPU),csc*(1-.45*twirlCPU),s*(1+.10*megaCPU)]),vp,grey?white:cpu.texture,grey?5:0,col);
+ if(twirlCPU>.02){
+   let sca=(.32+.68*twirlCPU)*.73,vert=(.38+.72*twirlCPU)*.76;
+   draw(vortex,trs([cpuPos[0],cy,cpuPos[1]],spinQ(cpuPowerElapsed*27),[sca,vert,sca]),vp,white,grey?5:4,grey?[.48,.51,.55,1]:[1,1,1,1]);
+   for(let i=0;i<3;i++)draw(windRibbon,trs([cpuPos[0],cy,cpuPos[1]],spinQ(cpuPowerElapsed*32+i*2.094),[sca*(1.04+i*.04),vert,sca*(1.04+i*.04)]),vp,white,2,grey?[.74-i*.13,.76-i*.13,.78-i*.13,1]:[.95,.42,.30,1]);
+   if(twirlCPU>=.45&&cpuBase.headGeom){
+    let hs=heights[cpuCharacter]*(.92+.08*twirlCPU),headBase=1.38*vert+.035;
+    draw(cpuBase.headGeom,trs([cpuPos[0],cy+headBase-.565*hs,cpuPos[1]],spinQ(cpuYaw),[hs,hs,hs]),vp,grey?white:cpuBase.texture,grey?5:0,col)
+   }
+ }
+ // When both fighters use the same model, restore the player's independent pose after drawing CPU.
+ if(cpu===renderedModel)skin(renderedModel,clip,ct,prev,pt,fade,0,attackPose);
+}let sc=heights[character]*(character==='Mica'?1+1.15*powerAmount:1),rot=yaw;
 if(active&&character==='Luca')rot+=powerElapsed*38;
 let tornado=active&&character==='Luca'?powerAmount:0;
 let modelScale=sc*(1-.78*tornado),world=trs([pos[0],h+.08*tornado+flightHeight('player'),pos[1]],qmul(spinQ(rot),bodyTilt('player')),[modelScale*(1+.18*mega),sc*(1-.45*tornado),modelScale*(1+.10*mega)]);
@@ -590,6 +747,10 @@ if(active&&character==='Luca'){
 }
 if(megaStepWave>0){let u=1-megaStepWave/.38;effectDraw(vp,fxRing,pos[0],.04,pos[1],.44+u*1.4,0,[.73,.36,1],.52*(1-u))}
 if(attackPose?.kind==='hit'&&attackPose.target&&attackPose.amount>.5){let r=attackPose.target[2]*sc;for(let i=0;i<3;i++){let d=r*(.66+i*.13);effectDraw(vp,fxArc,pos[0]+Math.sin(yaw)*d,h+attackPose.target[1]*sc,pos[1]+Math.cos(yaw)*d,.10+i*.045,yaw,[1,.36,.33],.36*attackPose.amount)}}
+if((cpuPowerWind>0||cpuPower>0)&&cpuKO<=0){
+ let pulse=.5+.5*Math.sin(cpuT*(cpuPowerWind>0?18:8)),c=gameMode==='endless'?[.72,.76,.80]:(powers[cpuCharacter]?.rgb||[.8,.8,.8]);
+ effectDraw(vp,fxRing,cpuPos[0],.035,cpuPos[1],1.15+pulse*.28,0,c,.48+pulse*.3)
+}
 if(cpuGuard&&cpuKO<=0){effectDraw(vp,fxRing,cpuPos[0],.45,cpuPos[1],.74,0,[.50,.85,1],.7);effectDraw(vp,fxRing,cpuPos[0],.95,cpuPos[1],.65,0,[.50,.85,1],.5)}
 if(impact){let u=1-impact.t/.38,c=impact.kind==='guard'?[.3,.8,1]:impact.kind==='grab'?[1,.72,.3]:impact.kind==='step'?[.72,.36,1]:[1,.16,.18];effectDraw(vp,fxRing,impact.p[0],.60,impact.p[1],.25+u*.85,0,c,(1-u)*(impact.kind==='guard'?1:.45));for(let i=0;i<6;i++){let a=i*Math.PI/3;drawDust(vp,impact.p[0]+Math.sin(a)*u*.8,.7+u*.25,impact.p[1]+Math.cos(a)*u*.8,.07+.055*(1-u),a,1-u)}}
 if(guard){effectDraw(vp,fxRing,pos[0],h+.35,pos[1],.78,0,[.50,.85,1],.85);effectDraw(vp,fxRing,pos[0],h+.95,pos[1],.72,0,[.50,.85,1],.65)}
@@ -600,4 +761,4 @@ if(shock>0){
 }
 gl.depthMask(true);gl.disable(gl.BLEND);
 }
-Promise.all(['Luca','Mateo','Mica','MegaMica','CPU'].map(load)).then(ms=>{for(let m of ms)models[m.name]=m;model=models.Luca;reset();powerUI();$('loading').classList.add('hide');if($('startMatch'))$('startMatch').disabled=false;requestAnimationFrame(step)}).catch(e=>{$('loading').textContent='No se pudieron cargar los modelos: '+e.message;console.error(e)});
+Promise.all(['Luca','Mateo','Mica','MegaMica','CPU'].map(load)).then(ms=>{for(let m of ms)models[m.name]=m;model=models.Luca;setGameMode('endless');syncModes();powerUI();$('loading').classList.add('hide');if($('startMatch'))$('startMatch').disabled=false;requestAnimationFrame(step)}).catch(e=>{$('loading').textContent='No se pudieron cargar los modelos: '+e.message;console.error(e)});
