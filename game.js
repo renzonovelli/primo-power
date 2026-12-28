@@ -124,11 +124,12 @@ function renderTitle(now){
  let chosen=menuScreen==='rival'?menuRival:menuHero;
  const ratio=w/h,isStage=menuScreen==='stage';
  const eye=isStage?[portrait?5:5.7,9,15]:portrait?[0,1.92,7.15]:[0,1.78,ratio<1.6?7.9:6.30];
- const target=isStage?[portrait?0:-2.3,0,0]:portrait?[0,1.12,0]:[-1.16,1.0,0],vp=mul(perspective((portrait?43:39)*Math.PI/180,ratio,.1,70),view(eye,target));
+ const target=isStage?[portrait?0:-2.3,0,0]:portrait?[0,.38,0]:[-.67,1.0,0],vp=mul(perspective((portrait?43:39)*Math.PI/180,ratio,.1,70),view(eye,target));
  drawArena(vp,true);if(isStage)return;
- const row=focus?[[chosen,portrait?0:.85,0,0.13,1.45]]:portrait?[['Luca',-.92,.30,.18,1.11],['Mateo',.0,-.20,.02,1.22],['Mica',.92,.30,-.18,1.05]]:[['Luca',.10,.32,.18,1.35],['Mateo',1.42,-.04,-.26,1.24],['Mica',2.35,.49,-.30,1.13]];
+ const row=focus?[[chosen,portrait?0:.85,0,0.13,1.45]]:portrait?[['Luca',-.92,.30,.18,1.11],['Mateo',.0,-.20,.02,1.22],['Mica',.92,.30,-.18,1.05]]:[['Luca',.15,.32,.18,1.35],['Mateo',1.08,-.04,-.26,1.24],['Mica',1.97,.49,-.30,1.13]];
  for(const [name,x,z,angle,boost] of row){
   const m=models[name]||models.CPU,scale=(heights[name]||1.46)*boost;
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw(shadow,trs([x,.016,z],[0,0,0,1],[1.4,1,.85]),vp,white,1,[1,1,1,1]);gl.depthMask(true);gl.disable(gl.BLEND);
   if(!m)continue;
   skin(m,'idle',t+row.indexOf(row.find(v=>v[0]===name))*.18,'',0,1);
   draw(m.g,trs([x,0,z],spinQ(angle),[scale,scale,scale]),vp,name==='CPU'?white:m.texture,name==='CPU'?5:0,name==='CPU'?[.59,.63,.69,1]:[1,1,1,1]);
