@@ -1,0 +1,110 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Cousins Rumble · Movement Lab</title><style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#a3a6aa;font-family:Arial,sans-serif;color:#fff;touch-action:none;overscroll-behavior:none}canvas{width:100%;height:100%;display:block}#hud{position:absolute;inset:0;pointer-events:none;padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px);display:flex;flex-direction:column;justify-content:space-between}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.brand{font-size:18px;font-weight:900;letter-spacing:-.6px;color:#222;line-height:1.1}.brand small{display:block;font-size:10px;letter-spacing:1.6px;color:#42464a;margin-top:5px}.chips{display:flex;gap:6px;pointer-events:auto}.chip{font-weight:800;border:1px solid #ffffff40;background:#333a42b0;color:white;border-radius:11px;padding:10px 12px;font-size:13px;min-width:55px;box-shadow:0 3px 6px #0002}.chip.active{background:var(--c);border-color:#fff;box-shadow:0 0 0 2px #fff8}.bottom{display:flex;justify-content:space-between;align-items:end}.joy{pointer-events:auto;position:relative;width:132px;height:132px;border:2px solid #fff6;background:#34383d39;border-radius:50%;touch-action:none;box-shadow:inset 0 0 22px #30343b18}.knob{position:absolute;top:50%;left:50%;width:57px;height:57px;transform:translate(-50%,-50%);border:2px solid #fff9;background:#eee9;border-radius:50%;box-shadow:0 2px 5px #0003}.buttons{display:flex;align-items:flex-end;gap:10px;pointer-events:auto}.action{width:72px;height:72px;border-radius:50%;border:2px solid #ffffffbf;background:#30363dcc;color:#fff;font-weight:900;font-size:14px;touch-action:none;box-shadow:0 4px 8px #0003}.action:active{transform:scale(.95);background:#15191f}.sprint{width:61px;height:61px;font-size:11px;background:#4b5057a6}.hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);font-weight:bold;color:#3c4145;font-size:11px;text-align:center;white-space:nowrap}.status{position:absolute;top:65px;left:50%;transform:translateX(-50%);background:#202326b0;border-radius:20px;padding:6px 12px;font-size:11px;letter-spacing:1px;font-weight:bold;color:#fff}.loading{position:absolute;inset:0;display:grid;place-items:center;background:#a3a6aa;z-index:4;color:#222;font-weight:900;font-size:18px}.loading.hide{display:none}button{cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent}#reset{pointer-events:auto;color:#222;background:#f2f2f27d;border:1px solid #fff6;border-radius:8px;padding:7px;font-size:11px;font-weight:bold;margin-top:8px}@media(max-height:420px){.joy{width:114px;height:114px}.knob{width:48px;height:48px}.action{width:62px;height:62px}.sprint{width:54px;height:54px}.hint{bottom:5px}.status{top:55px}.brand{font-size:16px}}@media(orientation:portrait){.chips{position:absolute;left:50%;transform:translateX(-50%);top:73px}.status{top:125px}.hint{bottom:150px}.joy{width:126px;height:126px}}
+
+.power{width:79px;height:79px;background:var(--power-color,#c73536);border:3px solid #fff;display:grid;place-content:center;gap:3px;box-shadow:0 4px 12px #0004;font-size:13px}.power small{font-size:10px;display:block}.power:disabled{opacity:.65;transform:none;cursor:default}.power.live{box-shadow:0 0 0 5px #ffffff70,0 0 28px var(--power-color);background:var(--power-color)}
+#powerInfo{position:absolute;top:102px;left:14px;max-width:220px;background:#242830d9;border:1px solid #ffffff45;border-radius:10px;padding:10px 12px;box-shadow:0 3px 10px #0002}#powerInfo strong{display:block;color:white;font-size:13px;letter-spacing:.5px}#powerInfo span{display:block;font-size:11px;color:#dce0e5;margin:5px 0 8px}.meter{height:5px;border-radius:6px;background:#ffffff26;overflow:hidden}.meter i{display:block;background:var(--power-color,#c73536);height:100%;width:100%;transition:width .08s linear}
+@media(orientation:portrait){#powerInfo{top:160px;left:50%;transform:translateX(-50%);text-align:center;width:215px}.buttons{gap:5px}.action{width:58px;height:58px;font-size:11px}.sprint{width:50px;height:50px}.power{width:68px;height:68px}.joy{width:112px;height:112px}.hint{bottom:145px;font-size:10px}}
+@media(max-height:420px) and (orientation:landscape){#powerInfo{top:95px;max-width:165px;padding:7px 9px}.power{width:68px;height:68px}.hint{font-size:10px}}
+@media(max-width:340px){.joy{width:94px;height:94px}.buttons{gap:4px}.power{width:60px;height:60px}.action{width:53px;height:53px}.sprint{width:45px;height:45px}}
+
+#cpuToggle,#superToggle,#difficulty{pointer-events:auto;color:#222;background:#f2f2f27d;border:1px solid #fff6;border-radius:8px;padding:7px;font-size:11px;font-weight:bold}
+#healthHud{position:absolute;top:15px;left:50%;transform:translateX(-50%);width:min(38vw,480px);display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#healthHud label{font-size:11px;font-weight:bold;color:#25272a;display:flex;justify-content:space-between}
+.health{height:10px;border:1px solid #fff9;background:#2b333b7d;border-radius:20px;overflow:hidden;margin-top:3px}.health i{display:block;height:100%;background:#409d60;width:100%;transition:width .18s}.health.enemy i{background:#69707a}
+#notice{position:absolute;top:100px;left:50%;transform:translateX(-50%);font-size:18px;font-weight:900;color:#252a30;white-space:nowrap;text-shadow:0 1px 2px white}
+.chargeRow{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#fff;font-weight:bold;margin-bottom:4px}.buttons{gap:8px;align-items:flex-end}.minor{display:flex;flex-direction:column;gap:6px}.combatButtons{display:grid;grid-template-columns:repeat(2,65px);gap:7px;align-items:center}.combatButtons .action{width:65px;height:65px;font-size:11px}.hit{background:#c94d3e}.grab{background:#b27a33}.block{background:#3c758d}.block.held{background:#1baccb;box-shadow:0 0 0 4px #a1eeff}.combatButtons .power{width:65px;height:65px}.minor .action{width:50px;height:50px}
+@media(orientation:portrait){#healthHud{top:110px;width:calc(100% - 28px)}.status{top:150px}#powerInfo{top:181px;width:215px}#notice{top:270px;font-size:14px}.buttons{gap:4px}.combatButtons{grid-template-columns:repeat(2,57px);gap:5px}.combatButtons .action{width:57px;height:57px;font-size:10px}.minor{gap:5px}.minor .action{width:42px;height:42px;font-size:10px}.hint{display:none}.joy{width:103px;height:103px}}
+@media(max-width:340px){.combatButtons{grid-template-columns:repeat(2,49px)}.combatButtons .action{width:49px;height:49px;font-size:9px}.joy{width:88px;height:88px}.minor .action{width:38px;height:38px}.buttons{gap:3px}}
+@media(orientation:landscape) and (max-height:420px){#healthHud{width:34vw;top:8px}.status{top:40px}#notice{top:65px;font-size:14px}.combatButtons{grid-template-columns:repeat(2,52px);gap:4px}.combatButtons .action{width:52px;height:52px;font-size:9px}.minor .action{width:42px;height:42px}.hint{display:none}}
+
+/* Keep the combat viewport free of overlays. Retain all controls and HUD data at the edges. */
+#status,#notice,.hint{display:none}
+#powerInfo{top:auto;bottom:calc(env(safe-area-inset-bottom) + 163px);left:calc(env(safe-area-inset-left) + 14px);transform:none;width:152px;max-width:152px;padding:5px 8px;background:#24283090;border:none;border-radius:7px;text-align:left;box-shadow:none}
+#powerInfo strong{font-size:11px;letter-spacing:.1px}
+#powerInfo span{display:none}
+#powerInfo .chargeRow{font-size:10px;margin:3px 0}
+#powerInfo .meter{height:4px}
+@media(orientation:portrait){
+ .chips{top:calc(env(safe-area-inset-top) + 68px)}
+ #healthHud{top:calc(env(safe-area-inset-top) + 119px);width:calc(100% - 28px)}
+ #powerInfo{bottom:calc(env(safe-area-inset-bottom) + 130px);left:calc(env(safe-area-inset-left) + 14px);width:110px;padding:5px 6px}
+ #powerInfo strong{font-size:10px}
+}
+@media(orientation:landscape) and (max-height:420px){
+ #powerInfo{bottom:calc(env(safe-area-inset-bottom) + 133px);left:calc(env(safe-area-inset-left) + 14px);width:128px}
+}
+#difficulty{font-size:10px;padding:6px}.minor{gap:4px}.minor .action{width:45px;height:45px}
+@media(orientation:portrait){.minor .action{width:42px;height:42px}}
+@media(max-height:420px) and (orientation:landscape){.minor .action{width:38px;height:38px}.brand small{font-size:9px}}
+@media(max-width:340px){.minor .action{width:35px;height:35px}}
+@media(max-width:380px) and (orientation:portrait){#reset,#cpuToggle,#difficulty,#superToggle{font-size:9px;padding:5px 6px}.chips{top:calc(env(safe-area-inset-top) + 73px)}#healthHud{top:calc(env(safe-area-inset-top) + 121px)}}
+
+/* Fight Lab UI — an uncluttered top rail and ergonomic thumb groups */
+#hud{--pad:14px;padding:calc(env(safe-area-inset-top) + var(--pad)) calc(env(safe-area-inset-right) + var(--pad)) calc(env(safe-area-inset-bottom) + var(--pad)) calc(env(safe-area-inset-left) + var(--pad))}
+.top{align-items:flex-start}.brand{font-size:15px;letter-spacing:-.35px;line-height:1.05}.brand small{font-size:9px;letter-spacing:1.2px;margin-top:3px}
+#labSettings{pointer-events:auto;position:relative;display:inline-block;margin-top:8px;color:#21262d}
+#labSettings summary{list-style:none;cursor:pointer;font-size:11px;font-weight:900;padding:8px 12px;border-radius:8px;background:#ffffffa5;min-height:32px;display:grid;place-items:center}
+#labSettings summary::-webkit-details-marker{display:none}
+.labPanel{position:absolute;top:38px;left:0;min-width:133px;padding:7px;background:#20252de8;border-radius:10px;display:flex;flex-direction:column;gap:5px;z-index:8;box-shadow:0 4px 12px #0004}
+.labPanel button{margin:0!important;min-height:36px;white-space:nowrap;text-align:left;font-size:11px!important;background:#ffffffea!important}
+#healthHud{top:calc(env(safe-area-inset-top) + 17px);width:min(40vw,480px);gap:17px}
+#healthHud label{font-size:11px;letter-spacing:.2px}.health{height:9px;margin-top:5px;border:0;background:#3b424b61}.health i{background:var(--power-color,#c73536)}
+.health.enemy i{background:#545c67}
+.chips{gap:5px}.chip{border-radius:8px;padding:9px 13px;min-height:36px;font-size:12px;box-shadow:none}
+.bottom{gap:12px;align-items:end}.buttons{gap:9px;align-items:center}.minor{gap:7px}.minor .action{width:49px;height:49px;font-size:11px;background:#353b48a6}
+.combatButtons{grid-template-columns:repeat(2,64px);gap:8px}.combatButtons .action{width:64px;height:64px;font-size:11px;border-radius:20px;border:1.5px solid #ffffffa0;box-shadow:0 2px 5px #0003}
+.combatButtons .power{border:2px solid #fff;border-radius:20px}
+#powerInfo{left:auto;right:calc(env(safe-area-inset-right) + var(--pad));bottom:calc(env(safe-area-inset-bottom) + 154px);width:136px;max-width:136px;background:#212631a9}
+#powerInfo strong{font-size:11px}.chargeRow{margin-bottom:2px!important}.meter{height:4px}
+@media(orientation:portrait){
+ #hud{--pad:11px}.brand{font-size:14px}.brand small{font-size:8px;margin-top:2px}
+ .top{align-items:start}.chips{position:static;transform:none;gap:4px}.chip{min-width:0;padding:9px 10px;font-size:11px}
+ #labSettings{margin-top:6px}#labSettings summary{font-size:10px;padding:5px 9px;min-height:28px}
+ #healthHud{top:calc(env(safe-area-inset-top) + 78px);width:calc(100% - 22px);gap:12px}
+ #healthHud label{font-size:10px}.health{height:8px}
+ .bottom{gap:9px}.joy{width:100px;height:100px}.knob{width:44px;height:44px}
+ .buttons{gap:6px}.minor{gap:6px}.minor .action{width:43px;height:43px;font-size:10px}
+ .combatButtons{grid-template-columns:repeat(2,56px);gap:6px}.combatButtons .action{width:56px;height:56px;border-radius:17px;font-size:10px}
+ #powerInfo{bottom:calc(env(safe-area-inset-bottom) + 143px);right:calc(env(safe-area-inset-right) + 11px);width:118px;max-width:118px;left:auto;transform:none;text-align:left}
+}
+@media(orientation:landscape) and (max-height:420px){
+ #hud{--pad:9px}.brand{font-size:13px}
+ #labSettings{margin-top:4px}#labSettings summary{padding:4px 7px;font-size:9px;min-height:26px}
+ #healthHud{width:35vw;top:calc(env(safe-area-inset-top) + 9px)}
+ .chip{min-height:30px;padding:7px 9px;font-size:10px}
+ .joy{width:110px;height:110px}.knob{width:48px;height:48px}
+ .minor .action{width:41px;height:41px}.combatButtons{grid-template-columns:repeat(2,52px);gap:5px}.combatButtons .action{width:52px;height:52px;border-radius:15px;font-size:9px}
+ #powerInfo{bottom:calc(env(safe-area-inset-bottom) + 123px);right:calc(env(safe-area-inset-right) + 9px);width:109px;max-width:109px}
+}
+@media(max-width:350px) and (orientation:portrait){
+ .chip{padding:8px 7px;font-size:10px}.brand{font-size:12px}.joy{width:84px;height:84px}.knob{width:38px;height:38px}
+ .combatButtons{grid-template-columns:repeat(2,49px)}.combatButtons .action{width:49px;height:49px;font-size:9px}
+ .minor .action{width:38px;height:38px}.buttons{gap:4px}
+ #powerInfo{bottom:calc(env(safe-area-inset-bottom) + 121px)}
+}
+
+/* Native mobile text selection/long-press callouts must never appear over the game. */
+html,body,#game,#hud,#hud *,button,summary,svg{
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+ -webkit-tap-highlight-color:transparent;touch-action:none;-webkit-user-drag:none
+}
+#hud ::selection{background:transparent}#hud ::-moz-selection{background:transparent}
+.action{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;line-height:1;overflow:hidden;color:#fff}
+.buttonIcon{width:38px;height:38px;flex-shrink:0;pointer-events:none;filter:drop-shadow(0 1px 1px #0004)}
+.buttonCaption{font-size:9px;line-height:1;letter-spacing:.1px;font-weight:900;pointer-events:none}
+.minor .buttonIcon{width:27px;height:27px}.minor .buttonCaption{font-size:7px}
+#power .buttonIcon{width:32px;height:32px}.power small{font-size:8px;line-height:1;margin-top:1px;pointer-events:none}
+#power{gap:1px}.combatButtons .action{background-image:linear-gradient(180deg,#ffffff1d,transparent 58%);box-shadow:0 3px 0 #0003}
+.action:active,.action.held{transform:scale(.93);filter:brightness(1.12)}
+@media(orientation:portrait){.combatButtons .action{width:58px;height:58px}.combatButtons{grid-template-columns:repeat(2,58px)}.buttonIcon{width:34px;height:34px}.buttonCaption{font-size:8px}#power .buttonIcon{width:28px;height:28px}.minor .buttonIcon{width:24px;height:24px}}
+@media(orientation:landscape) and (max-height:420px){.buttonIcon{width:31px;height:31px}.buttonCaption{font-size:8px}#power .buttonIcon{width:26px;height:26px}.minor .buttonIcon{width:23px;height:23px}}
+@media(max-width:350px) and (orientation:portrait){.combatButtons .action{width:49px;height:49px}.combatButtons{grid-template-columns:repeat(2,49px)}.buttonIcon{width:29px;height:29px}#power .buttonIcon{width:24px;height:24px}.buttonCaption{font-size:7px}}
+
+#unlockKids{display:none;pointer-events:auto;position:relative;touch-action:none;min-width:54px;min-height:44px;border:1px solid #ffffff8c;border-radius:10px;background:#22283290;color:white;margin-top:5px;overflow:hidden;font:inherit}
+#unlockKids span{display:block;font-size:18px}#unlockKids small{display:block;font-size:9px;font-weight:700}
+#unlockKids::after{content:"";position:absolute;bottom:0;left:0;height:3px;width:0;background:#fff;transition:none}
+#unlockKids.holding::after{width:100%;transition:width 2s linear}
+body.kid-mode #labSettings,body.kid-mode .chips{display:none}
+body.kid-mode #unlockKids{display:block}
+body.kid-mode #hud .brand small{opacity:.7}
+</style></head><body><canvas id="game" aria-label="3D wrestling movement test ground"></canvas><div id="loading" class="loading">Cargando personajes…</div><div id="hud"><div class="top"><div><div class="brand">COUSINS RUMBLE<small>FIGHT LAB / V.18</small></div><details id="labSettings"><summary aria-label="Ajustes de prueba">⚙ LAB</summary><div class="labPanel"><button id="kidMode">🔒 Modo infantil</button><button id="reset">Reiniciar</button><button id="cpuToggle">CPU: ACTIVO</button><button id="difficulty">MEDIO</button><button id="superToggle" aria-pressed="true">SÚPER: ∞</button></div></details><button id="unlockKids" aria-label="Salir del modo infantil: mantener presionado dos segundos"><span>🔒</span><small>Mantén 2 s</small></button></div><div class="chips"><button class="chip active" style="--c:#c73536" data-char="Luca">LUCA</button><button class="chip" style="--c:#285fc1" data-char="Mateo">MATEO</button><button class="chip" style="--c:#8d49b9" data-char="Mica">MICA</button></div></div><div id="healthHud"><div><label>JUGADOR <b id="hpLabel">100</b></label><div class="health"><i id="hp"></i></div></div><div><label>CPU · <span id="cpuState">LISTO</span> <b id="cpuLabel">100</b></label><div class="health enemy"><i id="cpuHP"></i></div></div></div><div id="status" class="status">IDLE</div><div id="notice"></div><div id="powerInfo"><strong id="powerName">TURBO TORNADO</strong><span id="powerDesc">Corre a toda velocidad</span><div class="chargeRow">SÚPER <b id="chargeLabel">∞</b></div><div class="meter"><i id="charge"></i></div></div><div class="bottom"><div id="joy" class="joy" aria-label="Joystick"><div id="knob" class="knob"></div></div><div class="buttons"><div class="minor"><button id="sprint" class="action sprint" aria-label="Correr"><svg class="buttonIcon" viewBox="0 0 56 56" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="29" cy="10" r="5"/><path d="M24 18l-7 13 10 5 7 13M24 18l8 8 12-3M17 31L8 45M24 18l-10 1-8 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="buttonCaption">CORRER</span></button><button id="dash" class="action sprint" aria-label="Esquivar"><svg class="buttonIcon" viewBox="0 0 56 56" aria-hidden="true" focusable="false" fill="currentColor"><path d="M18 11l17 0-7 12h17L25 45l5-16H14z"/><path d="M4 20h9M2 30h10M9 40h8" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg><span class="buttonCaption">ESQUIVAR</span></button></div><div class="combatButtons"><button id="hit" class="action combat hit" aria-label="GOLPE"><svg class="buttonIcon" viewBox="0 0 56 56" aria-hidden="true" focusable="false" fill="currentColor"><path d="M16 42l-5-9a9 9 0 0 1 1-10l8-9a4.6 4.6 0 0 1 7-.2l3 3 2-2a5 5 0 0 1 7 0l3 3 1-.6a4.8 4.8 0 0 1 7 4.3v8c0 5-2 9-6 13l-5 5H21z"/><path d="M7 15l7 1M10 7l6 5M4 25l6-1" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><path d="M28 18l6 7m5-8 5 7M18 30l10-4 8 7" fill="none" stroke="#9b382d" stroke-width="2.6" stroke-linecap="round"/><path d="M19 43h23v9H19z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg><span class="buttonCaption">GOLPE</span></button><button id="grab" class="action combat grab" aria-label="AGARRE"><svg class="buttonIcon" viewBox="0 0 56 56" aria-hidden="true" focusable="false" fill="currentColor"><path d="M21 48l-7-9-7-8a4 4 0 0 1 6-5l5 5V13a3.7 3.7 0 0 1 7.4 0v11-15a3.7 3.7 0 0 1 7.4 0v15-12a3.7 3.7 0 0 1 7.4 0v14-7a3.7 3.7 0 0 1 7.4 0v15c0 7-3 10-7 14z"/><path d="M4 14l7 4M7 5l7 7M49 6l-5 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M21 48h21v6H21z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/></svg><span class="buttonCaption">AGARRE</span></button><button id="block" class="action combat block" aria-label="BLOQUEO"><svg class="buttonIcon" viewBox="0 0 56 56" aria-hidden="true" focusable="false" fill="currentColor"><path d="M28 5c8 5 14 6 21 8v15c0 11-8 20-21 26C15 48 7 39 7 28V13c7-2 13-3 21-8z"/><path d="M28 13c5 3 11 4 14 5v10c0 8-5 14-14 19-9-5-14-11-14-19V18c3-1 9-2 14-5z" fill="none" stroke="#326779" stroke-width="3" stroke-linejoin="round"/><path d="M21 29l5 5 10-12" fill="none" stroke="#326779" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="buttonCaption">BLOQUEO</span></button><button id="power" class="action power" aria-label="Activar poder especial"><svg class="buttonIcon" viewBox="0 0 56 56" aria-hidden="true" focusable="false" fill="currentColor"><path d="M28 3l6.8 15 16.2 2-11.8 11.4L42 48l-14-8-14 8 2.8-16.6L5 20l16.2-2z"/><path d="M28 14l-5 15h8l-3 10 12-17H30z" fill="#985d27"/><path d="M5 5l5 5M51 5l-5 5M2 45l5-4M54 45l-5-4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="buttonCaption">SÚPER</span><small id="powerTime">LISTO</small></button></div></div></div><div class="hint">WASD · J golpe · L agarre · K bloqueo · E súper · Q esquivar</div></div><script type="module" src="game.js"></script></body></html>
