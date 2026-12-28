@@ -214,7 +214,47 @@ if(name==='Luca'){
 }
 return {name,nodes,parents,order,clips,g,texture,P,N,J,W,ib,bone,skin,outP,outN,headGeom}}
 function sample(track,t){let ts=track.times,v=track.values,n=track.stride,l=0,h=ts.length-1;if(t<=ts[0])return Array.from(v.subarray(0,n));if(t>=ts[h])return Array.from(v.subarray(h*n,h*n+n));while(h-l>1){let m=(h+l)>>1;if(ts[m]<=t)l=m;else h=m}let f=(t-ts[l])/(ts[h]-ts[l]),a=Array.from(v.subarray(l*n,l*n+n)),b=Array.from(v.subarray(h*n,h*n+n));return n===4?qmix(a,b,f):mix(a,b,f)}
-function pose(model,clip,time){let p=model.nodes.map(n=>({t:n.t,q:n.q,s:n.s}));let c=model.clips[clip];if(!c)return p;let t=clip==='jump'?Math.min(time,c.duration):time%c.duration;for(let tr of c.tracks){let prop={translation:'t',rotation:'q',scale:'s'}[tr.path];p[tr.node][prop]=sample(tr,t)}return p}
+// Character-specific idle secondary motion, layered on the authored rig.
+function idlePersonality(model,p,time){
+ const name=model.name==='CPU'?'Mateo':model.name==='MegaMica'?'Mica':model.name;
+ const w=name==='Luca'?time*5.2:name==='Mateo'?time*2.6:time*3.5;
+ const wave=Math.sin(w),shift=Math.sin(w*.5),breath=Math.cos(w*.5);
+ for(let i=0;i<model.nodes.length;i++){
+  const n=model.nodes[i].name,v=p[i];let x=0,y=0,z=0;
+  if(n==='Hip'||n==='Pelvis'){
+   if(name==='Luca')z=.035*wave;
+   else if(name==='Mateo')z=.022*shift;
+   else z=.045*shift;
+  }
+  if(n==='Spine01'||n==='Spine02'){
+   if(name==='Luca'){x=.030*wave;y=.028*shift;z=.022*wave}
+   else if(name==='Mateo'){x=-.025+.025*breath;y=.035*shift;z=.008*shift}
+   else{x=.015*breath;y=.035*shift;z=.038*shift}
+  }
+  if(n==='Head'){
+   if(name==='Luca'){y=.11*Math.sin(w*.44);z=.075*wave}
+   else if(name==='Mateo'){x=.035*breath;y=.045*shift;z=.020*wave}
+   else{z=.115*shift;x=.040*Math.sin(w*.7);y=.060*wave}
+  }
+  if(/^[LR]_(Clavicle|Upperarm|Forearm)$/.test(n)){
+   const side=n[0]==='L'?1:-1;
+   if(name==='Luca'){x=.045*wave*side;z=.05*Math.sin(w+side*.8)}
+   else if(name==='Mateo'){x=.025*breath;z=.025*shift*side}
+   else{x=.055*Math.sin(w+side*.8);z=.045*shift*side}
+  }
+  if(x||y||z)v.q=qmul(v.q,qmul(axisQ([1,0,0],x),qmul(axisQ([0,1,0],y),axisQ([0,0,1],z))));
+  // A restrained animated bounce, kept grounded by skin()'s existing floor pin.
+  if(n==='Hip'&&name==='Luca')v.t=v.t.map((k,j)=>k+(j===1?.008*(.5+.5*Math.sin(w*2)):0));
+ }
+}
+function pose(model,clip,time){
+ let p=model.nodes.map(n=>({t:n.t,q:n.q,s:n.s})),c=model.clips[clip];
+ if(!c)return p;
+ let rate=clip==='idle'?(model.name==='Luca'?1.30:model.name==='Mateo'||model.name==='CPU'?.75:1.03):1;
+ let t=clip==='jump'?Math.min(time,c.duration):(time*rate)%c.duration;
+ for(let tr of c.tracks){let prop={translation:'t',rotation:'q',scale:'s'}[tr.path];p[tr.node][prop]=sample(tr,t)}
+ if(clip==='idle')idlePersonality(model,p,time);return p;
+}
 function aimBone(q,parent,dir){
  let t=norm([parent[0]*dir[0]+parent[1]*dir[1]+parent[2]*dir[2],parent[4]*dir[0]+parent[5]*dir[1]+parent[6]*dir[2],parent[8]*dir[0]+parent[9]*dir[1]+parent[10]*dir[2]]);
  let m=trs([0,0,0],q,[1,1,1]),from=norm([m[4],m[5],m[6]]),d=dot(from,t),axis=cross(from,t);
@@ -283,6 +323,11 @@ for(let i of model.order){let n=model.nodes[i],p=a[i];
         let origin=nodePosition(par,p.t),target=goals[arm].end;
         dir=hand?norm(action.target.map((v,i)=>v-origin[i]+(i===2?.12:0))):norm(target.map((v,i)=>v-origin[i]));
       }
+    }
+    if(ready){let idlePulse=Math.sin(t*(model.name==='Luca'?5.2:model.name==='Mateo'||model.name==='CPU'?2.6:3.5)+side*.8);
+      const who=model.name;
+      if(upper){dir[0]+=who==='Mica'?.055*idlePulse:who==='Luca'?.025*idlePulse:.045*side;dir[1]+=who==='Mateo'||who==='CPU'?.13:who==='Luca'?.075*idlePulse:-.035;dir[2]+=who==='Mateo'?.07:0}
+      else if(!hand){dir[1]+=who==='Luca'?.08*idlePulse:who==='Mateo'?.05:0;dir[2]+=who==='Mica'?.08*idlePulse:0}
     }
     if(hand&&!contact){dir=kind==='block'||ready?[side*.04,.88,.5]:dir;weight*=.55}
     let target=norm([par[0]*dir[0]+par[1]*dir[1]+par[2]*dir[2],par[4]*dir[0]+par[5]*dir[1]+par[6]*dir[2],par[8]*dir[0]+par[9]*dir[1]+par[10]*dir[2]]);
