@@ -192,14 +192,27 @@ function renderTitle(now){
  if(isStage&&menuStage!=='ring')drawNewWorld(vp,menuStage);else drawArena(vp,true);if(isStage)return;
  const row=versus?[[menuHero,-(portrait?.93:1.32),0,.22,1.30],[menuRival,portrait?.93:1.32,0,-.22,1.30]]:focus?[[chosen,portrait?0:.85,0,0.13,1.45]]:portrait?[['Luca',-.92,.30,.18,1.11],['Mateo',.0,-.20,.02,1.22],['Mica',.92,.30,-.18,1.05]]:[['Luca',.15,.32,.18,1.35],['Mateo',1.08,-.04,-.26,1.24],['Mica',1.97,.49,-.30,1.13]];
  for(const [slot,[name,x,z,angle,boost]] of row.entries()){
-  const m=models[name]||models.CPU,scale=(heights[name]||1.46)*boost;
+  const m=models[name],scale=(heights[name]||1.46)*boost;
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw(shadow,trs([x,.016,z],[0,0,0,1],[1.4,1,.85]),vp,white,1,[1,1,1,1]);gl.depthMask(true);gl.disable(gl.BLEND);
   if(!m)continue;
   skin(m,'idle',t+slot*.18,'',0,1);
   draw(m.g,trs([x,0,z],spinQ(angle),[scale,scale,scale]),vp,name==='CPU'?white:m.texture,name==='CPU'?5:versus&&slot===1&&menuHero===menuRival?6:0,name==='CPU'?[.59,.63,.69,1]:[1,1,1,1]);
  }
 }
-async function load(name){let res=await fetch('models/'+(name==='CPU'?'Mateo':name)+'.glb');if(!res.ok)throw Error(name+' '+res.status);let b=await res.arrayBuffer(),dv=new DataView(b),len=dv.getUint32(12,true),j=JSON.parse(new TextDecoder().decode(new Uint8Array(b,20,len))),bin=20+len+8;function read(i){let a=j.accessors[i],v=j.bufferViews[a.bufferView],ctor={5126:Float32Array,5123:Uint16Array,5121:Uint8Array}[a.componentType],n={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16}[a.type];return new ctor(b,bin+(v.byteOffset||0)+(a.byteOffset||0),a.count*n)}
+// Compact meshes are identical; textures are 1024px and unused clips are omitted.
+async function load(name){
+ const compact=typeof DecompressionStream==='function',url=name+'-lite.glb'+(compact?'.gz':'');
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45000);
+ let b;
+ try{
+  let res=await fetch(url,{signal:controller.signal});
+  if(!res.ok)throw Error(name+' '+res.status);
+  b=await res.arrayBuffer();
+ }finally{clearTimeout(timeout)}
+ if(compact&&new Uint8Array(b,0,2)[0]===31&&new Uint8Array(b,0,2)[1]===139){
+  b=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ }
+ let dv=new DataView(b),len=dv.getUint32(12,true),j=JSON.parse(new TextDecoder().decode(new Uint8Array(b,20,len))),bin=20+len+8;function read(i){let a=j.accessors[i],v=j.bufferViews[a.bufferView],ctor={5126:Float32Array,5123:Uint16Array,5121:Uint8Array}[a.componentType],n={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16}[a.type];return new ctor(b,bin+(v.byteOffset||0)+(a.byteOffset||0),a.count*n)}
 let prim=j.meshes[0].primitives[0],at=prim.attributes,P=read(at.POSITION),N=read(at.NORMAL),uv=read(at.TEXCOORD_0),J=read(at.JOINTS_0),W=read(at.WEIGHTS_0),index=read(prim.indices),skin=j.skins[0],ib=read(skin.inverseBindMatrices),outP=new Float32Array(P.length),outN=new Float32Array(N.length),g=geom(P,N,uv,index,true),nodes=j.nodes.map(v=>({name:v.name||"",t:v.translation||[0,0,0],q:v.rotation||[0,0,0,1],s:v.scale||[1,1,1],kids:v.children||[],m:identity(),local:identity()})),parents=nodes.map(()=>-1);nodes.forEach((n,i)=>n.kids.forEach(k=>parents[k]=i));let clips={};for(let a of j.animations){let tracks=a.channels.map(c=>{let sa=a.samplers[c.sampler],times=read(sa.input),values=read(sa.output);return {node:c.target.node,path:c.target.path,times,values,stride:c.target.path==='rotation'?4:3}});clips[a.name]={tracks,duration:Math.max(...tracks.map(t=>t.times[t.times.length-1]))}}
 let iv=j.bufferViews[j.images[0].bufferView],blob=new Blob([b.slice(bin+(iv.byteOffset||0),bin+(iv.byteOffset||0)+iv.byteLength)],{type:j.images[0].mimeType}),bitmap=await createImageBitmap(blob),texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);bitmap.close();let bone=skin.joints.map(()=>identity());let order=[];function traverse(i){order.push(i);nodes[i].kids.forEach(traverse)}nodes.forEach((_,i)=>{if(parents[i]===-1)traverse(i)});
 // Retain the original textured head from the bind-pose mesh for the tornado form.
@@ -570,7 +583,10 @@ function selectStage(stage){
 }
 for(const b of document.querySelectorAll('[data-choose-stage]'))b.onclick=()=>selectStage(b.dataset.chooseStage);
 selectStage('ring');
-function launchMenuGame(){
+async function launchMenuGame(){
+ if(loadingMatch)return;armAudio();loadingMatch=true;const btn=$('stagePlay');btn.disabled=true;btn.textContent='CARGANDO…';
+ try{await loadAllModels()}catch(e){btn.disabled=false;btn.textContent='REINTENTAR';loadingMatch=false;showLoadError();return}
+ btn.disabled=false;btn.innerHTML='¡A JUGAR! <span>▶</span>';loadingMatch=false;if(menuScreen!=='stage'||!inMenu)return;
  if(!model)return;
  stopGameVoice();activeStage=menuStage;character=menuHero;model=models[character];
  cpuCharacter=menuMode==='versus'?menuRival:'CPU';
@@ -887,7 +903,8 @@ let sb=$('sprint');sb.onpointerdown=e=>{e.preventDefault();armAudio();if(sprintP
 function releaseSprint(e){if(e.pointerId===sprintPointer){sprint=false;sprintPointer=null}}
 sb.onpointerup=sb.onpointercancel=sb.onlostpointercapture=releaseSprint;
 addEventListener('pointerup',releaseSprint,true);addEventListener('pointercancel',releaseSprint,true);
-function step(now){let dt=Math.min((now-last)*.001,.045);last=now;requestAnimationFrame(step);if(!model)return;if(inMenu){renderTitle(now);return;}
+let lastMenuFrame=0;
+function step(now){let dt=Math.min((now-last)*.001,.045);last=now;requestAnimationFrame(step);if(document.hidden)return;if(inMenu){if(now-lastMenuFrame>=32){lastMenuFrame=now;renderTitle(now)}return;}if(!model)return;
 if(kidMode&&hp<=0&&gameMode==='practice'){kidRespawn+=dt;if(kidRespawn>=1.3){kidRespawn=0;reset()}}else kidRespawn=0;
 if(hitStop>0){hitStop=Math.max(0,hitStop-dt);dt=0}
 let pwr=powers[character];if(queuedPower&&hp>0&&(unlimitedSuper||(powerRemaining<=0&&cooldown<=0&&charge>=100))){hitSound(character==='Luca'?'lucaSuper':character==='Mateo'?'mateoSuper':'micaSuper');charge=unlimitedSuper?100:0;powerRemaining=pwr.duration;powerElapsed=0;if(character==='Mica')shock=.85;if(character==='Mateo'){playGameVoice('activate',true);vel=[0,0];autoElastic=true;automaticGrab=true;autoFollowup=false;elasticIntro=0}}queuedPower=false;
@@ -979,4 +996,34 @@ if(shock>0){
 }
 gl.depthMask(true);gl.disable(gl.BLEND);
 }
-Promise.all(['Luca','Mateo','Mica','MegaMica','CPU'].map(load)).then(ms=>{for(let m of ms)models[m.name]=m;model=models.Luca;setGameMode('endless');syncModes();powerUI();$('loading').classList.add('hide');if($('startMatch'))$('startMatch').disabled=false;$('homePlay').disabled=false;requestAnimationFrame(step)}).catch(e=>{$('loading').textContent='No se pudieron cargar los modelos: '+e.message;console.error(e)});
+// Display the menu first; fetch unique assets progressively while the player chooses a mode.
+const modelNames=['Luca','Mateo','Mica','MegaMica'];
+const loadingModels=new Map();
+let loadingMatch=false;
+function updateLoadProgress(){
+ const n=modelNames.filter(k=>models[k]).length,el=$('loading');
+ el.textContent=n===4?'':'Cargando personajes '+n+'/4…';
+ el.classList.toggle('hide',n===4);
+}
+function showLoadError(){
+ const el=$('loading');el.classList.remove('hide');el.textContent='Conexión lenta. Toca para reintentar.';
+}
+function ensureModel(name){
+ if(models[name])return Promise.resolve(models[name]);
+ if(loadingModels.has(name))return loadingModels.get(name);
+ const pending=load(name).then(m=>{
+  models[name]=m;
+  if(name==='Luca')model=m;
+  // Gray CPU uses Mateo's rig. When duplicated, rendering restores the independent player pose.
+  if(name==='Mateo')models.CPU=m;
+  updateLoadProgress();return m;
+ }).finally(()=>loadingModels.delete(name));
+ loadingModels.set(name,pending);return pending;
+}
+function loadAllModels(){return Promise.all(modelNames.map(ensureModel))}
+$('loading').onclick=()=>{updateLoadProgress();loadAllModels().catch(showLoadError)};
+$('homePlay').disabled=false;
+setGameMode('endless');syncModes();powerUI();$('startMatch').disabled=false;
+requestAnimationFrame(step);
+// The menu and its controls are already available before downloads finish.
+loadAllModels().catch(showLoadError);
