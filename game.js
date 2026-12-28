@@ -32,6 +32,39 @@ function buffer(data,target=gl.ARRAY_BUFFER,usage=gl.STATIC_DRAW){let b=gl.creat
 function geom(pos,nor,uv,idx,dynamic=false){return {p:buffer(pos,gl.ARRAY_BUFFER,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW),n:buffer(nor,gl.ARRAY_BUFFER,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW),uv:buffer(uv),idx:buffer(idx,gl.ELEMENT_ARRAY_BUFFER),count:idx.length}}
 function plane(size){let h=size/2;return geom(new Float32Array([-h,0,-h,h,0,-h,h,0,h,-h,0,h]),new Float32Array([0,1,0,0,1,0,0,1,0,0,1,0]),new Float32Array([0,0,1,0,1,1,0,1]),new Uint16Array([0,2,1,0,3,2]))}
 const floor=plane(60),shadow=plane(1);
+function cubeGeom(){
+ const p=[],n=[],u=[],i=[];
+ for(const [normal,axisA,axisB] of [[[1,0,0],[0,1,0],[0,0,1]],[[-1,0,0],[0,1,0],[0,0,-1]],[[0,1,0],[0,0,1],[1,0,0]],[[0,-1,0],[0,0,1],[-1,0,0]],[[0,0,1],[1,0,0],[0,1,0]],[[0,0,-1],[-1,0,0],[0,1,0]]]){
+  let j=p.length/3;
+  for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){p.push(...normal.map((v,k)=>(v+a*axisA[k]+b*axisB[k])*.5));n.push(...normal);u.push((a+1)*.5,(b+1)*.5)}
+  i.push(j,j+1,j+2,j,j+2,j+3);
+ }
+ return geom(new Float32Array(p),new Float32Array(n),new Float32Array(u),new Uint16Array(i));
+}
+const ringCube=cubeGeom(),stageMat=plane(12),outerFloor=plane(65),arenaObjects=[];
+const colors={navy:[.055,.11,.23,1],blue:[.13,.30,.57,1],mat:[.29,.46,.66,1],white:[.87,.93,.98,1],gold:[1,.68,.15,1],red:[.85,.19,.22,1],purple:[.54,.30,.76,1]};
+function addBox(x,y,z,sx,sy,sz,c,a=0){arenaObjects.push([trs([x,y,z],[0,Math.sin(a/2),0,Math.cos(a/2)],[sx,sy,sz]),c,x,z])}
+addBox(0,-.42,0,12.4,.78,12.4,colors.navy);
+addBox(0,-.11,0,12.1,.22,12.1,colors.blue);
+for(const x of [-6,6])for(const z of [-6,6]){
+ addBox(x,.62,z,.26,1.24,.26,colors.navy);
+ addBox(x,1.22,z,.33,.23,.33,colors.gold);
+ for(const h of [.42,.78,1.08])addBox(x,h,z,.38,.19,.38,x<0?colors.red:colors.purple);
+}
+for(const z of [-6,6])for(const h of [.42,.78,1.08]){
+ if(z<0)addBox(0,h,z,11.85,.055,.055,colors.white); // front ropes deliberately hidden, never obscure fighters
+}
+for(const x of [-6,6])for(const h of [.42,.78,1.08])addBox(x,h,0,.055,.055,11.85,colors.white);
+for(const x of [-5.8,5.8])addBox(x,.009,0,.07,.012,11.6,colors.white);
+for(const z of [-5.8,5.8])addBox(0,.009,z,11.6,.012,.07,colors.white);
+// Chunky toy-like arena seats in three curved banks outside the ring and playable area.
+for(let k=0;k<3;k++){let y=.19+k*.50,z=-9.0-k*1.15;
+ addBox(0,y-.20,z,21,.55,1.3,colors.navy);
+ for(let i=-9;i<=9;i++)addBox(i*1.04,y+.18,z,.78,.55,.80,[(i+k)%3===0?.23:.11,(i+k)%2===0?.24:.16,.36+(k*.045),1]);
+}
+for(const x of [-10.5,10.5]){addBox(x,1,-8.3,.65,2,.65,colors.navy);addBox(x,2.15,-8.3,1.35,.48,.50,colors.gold)}
+// Center mat emblem, no high contrast graphic to interfere with gameplay.
+
 // Thin segmented rings make power effects legible without obscuring the characters.
 function ringGeom(radius,thickness,segments=64,start=0,angle=2*Math.PI){
  let p=[],n=[],uv=[],idx=[];for(let i=0;i<=segments;i++){let a=start+angle*i/segments;for(let r of [radius-thickness/2,radius+thickness/2]){p.push(Math.cos(a)*r,0,Math.sin(a)*r);n.push(0,1,0);uv.push(0,0)}if(i<segments){let j=i*2;idx.push(j,j+1,j+2,j+2,j+1,j+3)}}
@@ -77,6 +110,30 @@ function effectDraw(vp,shape,x,y,z,r,a,col,alpha){
 }
 let white=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,white);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
 function draw(g,world,vp,texture,mode,tint){gl.uniformMatrix4fv(U.mvp,false,mul(vp,world));gl.uniformMatrix4fv(U.world,false,world);gl.uniform4fv(U.tint,tint);gl.uniform1i(U.mode,mode);gl.bindTexture(gl.TEXTURE_2D,texture||white);for(let k of ['p','n','uv']){gl.bindBuffer(gl.ARRAY_BUFFER,g[k]);gl.enableVertexAttribArray(A[k]);gl.vertexAttribPointer(A[k],k==='uv'?2:3,gl.FLOAT,false,0,0)}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.idx);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_SHORT,0)}
+function drawArena(vp,menu=false){
+ draw(outerFloor,trs([0,-.83,0],[0,0,0,1],[1,1,1]),vp,white,2,[.12,.17,.27,1]);
+ for(const [world,col,x,z] of arenaObjects)draw(ringCube,world,vp,white,2,col);
+ draw(stageMat,trs([0,.002,0],[0,0,0,1],[1,1,1]),vp,white,2,colors.mat);
+ for(let j=0;j<2;j++)draw(fxRing,trs([0,.013+j*.001,0],[0,0,0,1],[j?2.4:2.7,1,j?2.4:2.7]),vp,white,2,[.35,.54,.71,1]);
+}
+function renderTitle(now){
+ const dpr=Math.min(devicePixelRatio,1.50),w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.clearColor(.065,.105,.20,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const portrait=w/h<.83,t=now*.001;let focus=menuScreen==='fighter'||menuScreen==='rival';
+ let chosen=menuScreen==='rival'?menuRival:menuHero;
+ const ratio=w/h,isStage=menuScreen==='stage';
+ const eye=isStage?[portrait?5:5.7,9,15]:portrait?[0,1.92,7.15]:[0,1.78,ratio<1.6?7.9:6.30];
+ const target=isStage?[portrait?0:-2.3,0,0]:portrait?[0,1.12,0]:[-1.16,1.0,0],vp=mul(perspective((portrait?43:39)*Math.PI/180,ratio,.1,70),view(eye,target));
+ drawArena(vp,true);if(isStage)return;
+ const row=focus?[[chosen,portrait?0:.85,0,0.13,1.45]]:portrait?[['Luca',-.92,.30,.18,1.11],['Mateo',.0,-.20,.02,1.22],['Mica',.92,.30,-.18,1.05]]:[['Luca',.10,.32,.18,1.35],['Mateo',1.42,-.04,-.26,1.24],['Mica',2.35,.49,-.30,1.13]];
+ for(const [name,x,z,angle,boost] of row){
+  const m=models[name]||models.CPU,scale=(heights[name]||1.46)*boost;
+  if(!m)continue;
+  skin(m,'idle',t+row.indexOf(row.find(v=>v[0]===name))*.18,'',0,1);
+  draw(m.g,trs([x,0,z],spinQ(angle),[scale,scale,scale]),vp,name==='CPU'?white:m.texture,name==='CPU'?5:0,name==='CPU'?[.59,.63,.69,1]:[1,1,1,1]);
+ }
+}
 async function load(name){let res=await fetch('models/'+(name==='CPU'?'Mateo':name)+'.glb');if(!res.ok)throw Error(name+' '+res.status);let b=await res.arrayBuffer(),dv=new DataView(b),len=dv.getUint32(12,true),j=JSON.parse(new TextDecoder().decode(new Uint8Array(b,20,len))),bin=20+len+8;function read(i){let a=j.accessors[i],v=j.bufferViews[a.bufferView],ctor={5126:Float32Array,5123:Uint16Array,5121:Uint8Array}[a.componentType],n={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16}[a.type];return new ctor(b,bin+(v.byteOffset||0)+(a.byteOffset||0),a.count*n)}
 let prim=j.meshes[0].primitives[0],at=prim.attributes,P=read(at.POSITION),N=read(at.NORMAL),uv=read(at.TEXCOORD_0),J=read(at.JOINTS_0),W=read(at.WEIGHTS_0),index=read(prim.indices),skin=j.skins[0],ib=read(skin.inverseBindMatrices),outP=new Float32Array(P.length),outN=new Float32Array(N.length),g=geom(P,N,uv,index,true),nodes=j.nodes.map(v=>({name:v.name||"",t:v.translation||[0,0,0],q:v.rotation||[0,0,0,1],s:v.scale||[1,1,1],kids:v.children||[],m:identity(),local:identity()})),parents=nodes.map(()=>-1);nodes.forEach((n,i)=>n.kids.forEach(k=>parents[k]=i));let clips={};for(let a of j.animations){let tracks=a.channels.map(c=>{let sa=a.samplers[c.sampler],times=read(sa.input),values=read(sa.output);return {node:c.target.node,path:c.target.path,times,values,stride:c.target.path==='rotation'?4:3}});clips[a.name]={tracks,duration:Math.max(...tracks.map(t=>t.times[t.times.length-1]))}}
 let iv=j.bufferViews[j.images[0].bufferView],blob=new Blob([b.slice(bin+(iv.byteOffset||0),bin+(iv.byteOffset||0)+iv.byteLength)],{type:j.images[0].mimeType}),bitmap=await createImageBitmap(blob),texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);bitmap.close();let bone=skin.joints.map(()=>identity());let order=[];function traverse(i){order.push(i);nodes[i].kids.forEach(traverse)}nodes.forEach((_,i)=>{if(parents[i]===-1)traverse(i)});
@@ -371,6 +428,36 @@ function startMusic(){
 }
 function stopMusic(){if(musicTimer!==null){clearInterval(musicTimer);musicTimer=null}if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.035)}
 function setMusicDuck(active){if(musicEnabled&&musicGain&&audioCtx)musicGain.gain.setTargetAtTime(active ? .038 : .095,audioCtx.currentTime,.07)}
+let menuScreen='home',menuMode='endless',menuHero='Luca',menuRival='Mateo',inMenu=true;
+const menu=$('frontMenu'),screens=[...document.querySelectorAll('[data-menu-page]')];
+function showMenu(screen){
+ inMenu=true;menuScreen=screen;document.body.dataset.menu=screen;clearInput();stopMusic();stopGameVoice();
+ for(const page of screens)page.hidden=page.dataset.menuPage!==screen;
+ menu.hidden=false;
+}
+function selectedMenu(group,value){
+ for(const b of document.querySelectorAll('[data-'+group.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']')){const yes=b.dataset[group]===value;b.classList.toggle('selected',yes);b.setAttribute('aria-pressed',String(yes))}
+}
+function chooseMode(mode){menuMode=mode;selectedMenu('chooseMode',mode);showMenu('fighter')}
+function chooseHero(hero){menuHero=hero;selectedMenu('chooseHero',hero);$('fighterPower').textContent=powers[hero].name;$('fighterDesc').textContent=powers[hero].desc;selectedMenu('chooseRival',menuRival)}
+function launchMenuGame(){
+ if(!model)return;
+ stopGameVoice();character=menuHero;model=models[character];
+ cpuCharacter=menuMode==='versus'?menuRival:'CPU';
+ setGameMode(menuMode);syncModes();for(const b of document.querySelectorAll('.chip'))b.classList.toggle('active',b.dataset.char===character);
+ window.syncPrimoHUD?.();inMenu=false;menu.hidden=true;delete document.body.dataset.menu;
+ startedMatch=false;beginMatch();
+}
+for(const b of document.querySelectorAll('[data-choose-mode]'))b.onclick=()=>chooseMode(b.dataset.chooseMode);
+for(const b of document.querySelectorAll('[data-choose-hero]'))b.onclick=()=>chooseHero(b.dataset.chooseHero);
+for(const b of document.querySelectorAll('[data-choose-rival]'))b.onclick=()=>{menuRival=b.dataset.chooseRival;selectedMenu('chooseRival',menuRival)};
+$('homePlay').onclick=()=>showMenu('mode');
+$('heroNext').onclick=()=>menuMode==='versus'?showMenu('rival'):showMenu('stage');
+$('rivalNext').onclick=()=>showMenu('stage');
+$('stagePlay').onclick=launchMenuGame;
+for(const b of document.querySelectorAll('[data-menu-back]'))b.onclick=()=>showMenu(b.dataset.menuBack==='stageBack'?(menuMode==='versus'?'rival':'fighter'):b.dataset.menuBack);
+$('returnMenu').onclick=()=>{startedMatch=false;showMenu('home')};
+for(const group of ['chooseMode','chooseHero','chooseRival'])selectedMenu(group,group==='chooseMode'?menuMode:group==='chooseHero'?menuHero:menuRival);
 function beginMatch(){
  if(startedMatch||!model)return;startedMatch=true;armAudio();$('startMatch')?.classList.add('hide');startMusic();hitSound('ready');playGameVoice('intro',true)
 }
@@ -628,7 +715,7 @@ function syncModes(){
 }
 modeButtons.forEach(button=>button.onclick=()=>{if(!model)return;clearInput();stopGameVoice();setGameMode(button.dataset.mode);syncModes()});
 const chipButtons=[...document.querySelectorAll('.chip')];chipButtons.forEach(b=>b.onclick=()=>{if(!models[b.dataset.char])return;stopGameVoice();character=b.dataset.char;model=models[character];armAudio();chipButtons.forEach(c=>c.classList.toggle('active',c===b));if(gameMode==='endless')switchEndlessCharacter();else reset();if(!startedMatch)beginMatch();else playGameVoice('intro',true)});$('reset').onclick=()=>{resetModeProgress();if(gameMode==='endless')cpuCharacter=shadows[0];reset();updateModeHUD()};
-addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyE'&&!e.repeat){armAudio();queuedPower=true}if(e.code==='KeyQ'&&!e.repeat)queuedDash=true;if(e.code==='KeyJ'&&!e.repeat){armAudio();hitPressedAt=performance.now()}if(e.code==='KeyL'&&!e.repeat)queueAction('grab')});addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyJ'&&hitPressedAt){queueAction(performance.now()-hitPressedAt>330?'heavy':'hit');hitPressedAt=0}});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMusic();stopGameVoice();cancelUnlock();clearInput()}});addEventListener('blur',()=>{stopMusic();stopGameVoice();clearInput()});
+addEventListener('keydown',e=>{if(inMenu)return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyE'&&!e.repeat){armAudio();queuedPower=true}if(e.code==='KeyQ'&&!e.repeat)queuedDash=true;if(e.code==='KeyJ'&&!e.repeat){armAudio();hitPressedAt=performance.now()}if(e.code==='KeyL'&&!e.repeat)queueAction('grab')});addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyJ'&&hitPressedAt){queueAction(performance.now()-hitPressedAt>330?'heavy':'hit');hitPressedAt=0}});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMusic();stopGameVoice();cancelUnlock();clearInput()}});addEventListener('blur',()=>{stopMusic();stopGameVoice();clearInput()});
 let joy=$('joy'),joyTouch=null,sprintPointer=null;
 for(const name of ['touchstart','touchmove','gesturestart','gesturechange'])joy.addEventListener(name,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
 function resetJoy(){
@@ -670,7 +757,7 @@ let sb=$('sprint');sb.onpointerdown=e=>{e.preventDefault();armAudio();if(sprintP
 function releaseSprint(e){if(e.pointerId===sprintPointer){sprint=false;sprintPointer=null}}
 sb.onpointerup=sb.onpointercancel=sb.onlostpointercapture=releaseSprint;
 addEventListener('pointerup',releaseSprint,true);addEventListener('pointercancel',releaseSprint,true);
-function step(now){let dt=Math.min((now-last)*.001,.045);last=now;requestAnimationFrame(step);if(!model)return;
+function step(now){let dt=Math.min((now-last)*.001,.045);last=now;requestAnimationFrame(step);if(!model)return;if(inMenu){renderTitle(now);return;}
 if(kidMode&&hp<=0&&gameMode==='practice'){kidRespawn+=dt;if(kidRespawn>=1.3){kidRespawn=0;reset()}}else kidRespawn=0;
 if(hitStop>0){hitStop=Math.max(0,hitStop-dt);dt=0}
 let pwr=powers[character];if(queuedPower&&hp>0&&(unlimitedSuper||(powerRemaining<=0&&cooldown<=0&&charge>=100))){hitSound(character==='Luca'?'lucaSuper':character==='Mateo'?'mateoSuper':'micaSuper');charge=unlimitedSuper?100:0;powerRemaining=pwr.duration;powerElapsed=0;if(character==='Mica')shock=.85;if(character==='Mateo'){playGameVoice('activate',true);vel=[0,0];autoElastic=true;automaticGrab=true;autoFollowup=false;elasticIntro=0}}queuedPower=false;
@@ -688,8 +775,8 @@ let acc=desired>0?16:22;let a=1-Math.exp(-acc*dt);vel=mix(vel,input.map(x=>x*des
 // The arena is ground-based. Airborne motion is reserved for throws.
 queuedJump=false;h=0;vy=0;wasAirborne=false;
 let cpuMoving=updateCombat(dt,active,powerAmount);updateMovementSounds(dt,active,cpuMoving);let guard=playerGuard(),attackPose=actorPose('player');let fighting=!!attackPose&&attackPose.kind!=='ready';let next=h>0.005?'jump':!fighting&&speed>.13?(speed>2.5?'run':'walk'):'idle';if(next!==clip){prev=clip;pt=ct;clip=next;ct=0;fade=0}$('status').textContent=playerStun>0?'STUN':hold?.victim==='player'?'AGARRADO':hold?.owner==='player'?'LANZANDO':guard?'BLOQUEO':playerMove?(playerMove.elapsed<playerMove.wind?'PREPARANDO':playerMove.kind.toLowerCase().includes('grab')?'AGARRE':'GOLPE'):active?pwr.name:clip.toUpperCase();ct+=dt*(clip==='jump'?2.208/.72:clip==='run'?Math.max(.6,speed/4.1):clip==='walk'?Math.max(.6,speed/1.8):1);pt+=dt;fade=Math.min(1,fade+dt/.15);let renderedModel=character==='Mica'&&powerAmount>.30&&models.MegaMica?models.MegaMica:model;skin(renderedModel,clip,ct,prev,pt,fade,0,attackPose);
-let dpr=Math.min(devicePixelRatio,1.65),w=Math.round(canvas.clientWidth*dpr),hh=Math.round(canvas.clientHeight*dpr);if(canvas.width!==w||canvas.height!==hh){canvas.width=w;canvas.height=hh}gl.viewport(0,0,w,hh);gl.enable(gl.DEPTH_TEST);gl.clearColor(.63,.65,.67,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);let aspect=w/hh;let cp=cpuKO>0?pos:[(pos[0]+cpuPos[0])*.5,(pos[1]+cpuPos[1])*.5];cam=mix(cam,cp,1-Math.exp(-6*dt));let mega=character==="Mica"?powerAmount:0,cameraMega=Math.max(mega,cpuIsMega()?ease(Math.min(cpuPowerElapsed/.32,cpuPower/.42)):0),twirl=character==="Luca"?powerAmount:0,spread=Math.hypot(cpuPos[0]-pos[0],cpuPos[1]-pos[1]),dist=(aspect<1?6.3:5.6)+cameraMega*.95+twirl*.24+Math.max(0,spread-2)*(aspect<1?1.05:.48),eye=[cam[0]+Math.sin(now*.062)*shake,3.7+cameraMega*.72+twirl*.2+Math.cos(now*.081)*shake*.35,cam[1]+dist],look=[cam[0],.68+cameraMega*.68+twirl*.14+h*.30,cam[1]],vp=mul(perspective(43*Math.PI/180,aspect,.1,70),view(eye,look));
-draw(floor,trs([0,-.015,0],[0,0,0,1],[1,1,1]),vp,white,3,[.68,.70,.72,1]);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw(shadow,trs([cpuPos[0],.003,cpuPos[1]],[0,0,0,1],[1.1,1,.76]),vp,white,1,[1,1,1,1]);draw(shadow,trs([pos[0],.002,pos[1]],[0,0,0,1],[1.1+h*.35,1, .76+h*.3]),vp,white,1,[1,1,1,Math.max(.25,1-h*.55)]);gl.depthMask(true);gl.disable(gl.BLEND);if(cpuKO<=0){
+let dpr=Math.min(devicePixelRatio,1.65),w=Math.round(canvas.clientWidth*dpr),hh=Math.round(canvas.clientHeight*dpr);if(canvas.width!==w||canvas.height!==hh){canvas.width=w;canvas.height=hh}gl.viewport(0,0,w,hh);gl.enable(gl.DEPTH_TEST);gl.clearColor(.065,.105,.20,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);let aspect=w/hh;let cp=cpuKO>0?pos:[(pos[0]+cpuPos[0])*.5,(pos[1]+cpuPos[1])*.5];cam=mix(cam,cp,1-Math.exp(-6*dt));let mega=character==="Mica"?powerAmount:0,cameraMega=Math.max(mega,cpuIsMega()?ease(Math.min(cpuPowerElapsed/.32,cpuPower/.42)):0),twirl=character==="Luca"?powerAmount:0,spread=Math.hypot(cpuPos[0]-pos[0],cpuPos[1]-pos[1]),dist=(aspect<1?6.3:5.6)+cameraMega*.95+twirl*.24+Math.max(0,spread-2)*(aspect<1?1.05:.48),eye=[cam[0]+Math.sin(now*.062)*shake,3.7+cameraMega*.72+twirl*.2+Math.cos(now*.081)*shake*.35,cam[1]+dist],look=[cam[0],.68+cameraMega*.68+twirl*.14+h*.30,cam[1]],vp=mul(perspective(43*Math.PI/180,aspect,.1,70),view(eye,look));
+drawArena(vp);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw(shadow,trs([cpuPos[0],.016,cpuPos[1]],[0,0,0,1],[1.1,1,.76]),vp,white,1,[1,1,1,1]);draw(shadow,trs([pos[0],.015,pos[1]],[0,0,0,1],[1.1+h*.35,1, .76+h*.3]),vp,white,1,[1,1,1,Math.max(.25,1-h*.55)]);gl.depthMask(true);gl.disable(gl.BLEND);if(cpuKO<=0){
  let ep=cpuPower>0?ease(Math.min(cpuPowerElapsed/.32,cpuPower/.42)):0,megaCPU=cpuIsMega()?ep:0,twirlCPU=cpuCharacter==='Luca'?ep:0;
  let cpuBase=models[cpuCharacter]||models.CPU,cpu=megaCPU>.30&&models.MegaMica?models.MegaMica:cpuBase,ap=actorPose('cpu');
  skin(cpu,cpuMoving&&(!ap||ap.kind==='ready')?(twirlCPU>.1?'run':'walk'):'idle',cpuT,'',0,1,0,ap);
@@ -762,4 +849,4 @@ if(shock>0){
 }
 gl.depthMask(true);gl.disable(gl.BLEND);
 }
-Promise.all(['Luca','Mateo','Mica','MegaMica','CPU'].map(load)).then(ms=>{for(let m of ms)models[m.name]=m;model=models.Luca;setGameMode('endless');syncModes();powerUI();$('loading').classList.add('hide');if($('startMatch'))$('startMatch').disabled=false;requestAnimationFrame(step)}).catch(e=>{$('loading').textContent='No se pudieron cargar los modelos: '+e.message;console.error(e)});
+Promise.all(['Luca','Mateo','Mica','MegaMica','CPU'].map(load)).then(ms=>{for(let m of ms)models[m.name]=m;model=models.Luca;setGameMode('endless');syncModes();powerUI();$('loading').classList.add('hide');if($('startMatch'))$('startMatch').disabled=false;$('homePlay').disabled=false;requestAnimationFrame(step)}).catch(e=>{$('loading').textContent='No se pudieron cargar los modelos: '+e.message;console.error(e)});

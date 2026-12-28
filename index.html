@@ -282,12 +282,85 @@ html,body{overscroll-behavior:none;touch-action:none;overflow:hidden}
 .joy{margin-left:24px;margin-bottom:23px}
 @supports(padding:max(0px)){.joy{margin-left:max(24px,env(safe-area-inset-left));margin-bottom:max(23px,env(safe-area-inset-bottom))}}
 @media(orientation:portrait) and (max-width:360px){.joy{margin-left:15px;margin-bottom:23px}}
-</style></head><body data-game-mode="endless"><canvas id="game" aria-label="3D wrestling movement test ground"></canvas><div id="loading" class="loading">Cargando personajes…</div><button id="startMatch" disabled>▶ ¡A JUGAR!</button><div id="hud">
+
+/* Primo Power title system — real-time original rigged characters on the existing WebGL canvas. */
+#frontMenu{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:flex-start;padding:clamp(20px,5vw,72px);pointer-events:none;isolation:isolate}
+#frontMenu[hidden],#frontMenu [hidden]{display:none!important}
+#frontMenu:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(7,13,33,.98) 0%,rgba(9,18,41,.91) 23%,rgba(9,18,41,.21) 49%,transparent 70%),linear-gradient(0deg,rgba(6,12,31,.8),transparent 30%);pointer-events:none}
+#frontMenu .menu-panel{pointer-events:auto;max-width:min(440px,42vw);width:100%;color:#f6f5ee;text-shadow:0 2px 5px #050a19;font-family:Arial,sans-serif}
+#frontMenu .eyebrow{font-size:clamp(10px,1.3vw,16px);font-weight:900;letter-spacing:.2em;color:#f9cd5a;margin:0 0 10px}
+#frontMenu .game-title{font-size:clamp(50px,9vw,138px);line-height:.81;letter-spacing:-.096em;font-weight:1000;font-style:italic;margin:0 0 24px;text-transform:uppercase;filter:drop-shadow(3px 5px 0 #0e1631);transform:skew(-4deg)}
+#frontMenu .game-title strong{display:block;color:#f7ca55;letter-spacing:-.085em}
+#frontMenu .sub{margin:0 0 20px;color:#c0cee9;font-size:clamp(12px,1.5vw,17px);font-weight:600;line-height:1.4;max-width:270px}
+#frontMenu h2{font-size:clamp(26px,4vw,48px);line-height:1;font-weight:1000;letter-spacing:-.04em;font-style:italic;margin:6px 0 16px;text-transform:uppercase}
+#frontMenu button{font:inherit;font-weight:850;pointer-events:auto;touch-action:manipulation;min-height:42px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#frontMenu button:focus-visible{outline:3px solid white;outline-offset:3px}
+#frontMenu button:disabled{opacity:.55;cursor:wait}
+#frontMenu .gold{display:flex;align-items:center;justify-content:space-between;gap:22px;background:#f9cd5a;color:#131d35;width:min(100%,304px);border:none;border-bottom:5px solid #c88e24;padding:14px 18px;border-radius:12px;font-size:clamp(15px,2vw,23px);font-style:italic;letter-spacing:-.02em;box-shadow:0 5px 16px #0005}
+#frontMenu .gold:hover{background:#ffe292}
+#frontMenu .gold:active{transform:translateY(2px)}
+#frontMenu .back{background:transparent;color:#e2ecff;padding:5px 0;border:none;font-size:13px;margin-bottom:10px;min-height:30px;text-align:left}
+#frontMenu .options{display:grid;gap:8px;margin:0 0 15px;width:min(100%,330px)}
+#frontMenu .option{display:grid;grid-template-columns:32px 1fr;align-items:center;text-align:left;gap:10px;padding:9px 12px;border:1px solid #8da1c94d;border-radius:10px;background:#1e2c4be6;color:#fff}
+#frontMenu .option.selected{background:#31466a;border:2px solid #f9cd5a;padding:8px 11px}
+#frontMenu .option .symbol{font-size:22px;color:#f9cd5a;line-height:1;text-align:center}
+#frontMenu .option .option-name{font-size:16px;display:block;font-weight:900}
+#frontMenu .option small{font-size:11px;color:#b8c8e4;display:block;font-weight:500;margin-top:2px}
+#frontMenu .fighter-buttons{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+#frontMenu .fighter-buttons button{min-width:74px;border:2px solid #ffffff30;border-radius:9px;background:var(--fighter);color:white;padding:9px;font-size:13px}
+#frontMenu .fighter-buttons button.selected{outline:2px solid #f9cd5a;outline-offset:2px}
+#frontMenu .fighter-data{background:#14203ae0;border:1px solid #8da1c95c;border-radius:10px;margin-bottom:16px;padding:13px;max-width:330px}
+#frontMenu .fighter-data b{font-size:14px;display:block;color:#f9cd5a}
+#frontMenu .fighter-data p{font-size:13px;line-height:1.3;color:#dfebfd;margin:5px 0 0}
+#frontMenu .stage-tag{display:inline-block;color:#f9cd5a;border:1px solid #f9cd5a;border-radius:6px;padding:5px 9px;font-size:11px;font-weight:900;letter-spacing:.08em;margin-bottom:10px}
+#frontMenu .version{color:#9faed0;position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));right:calc(16px + env(safe-area-inset-right));font-size:11px;font-weight:800;letter-spacing:.13em}
+body[data-menu] #hud,body[data-menu] #startMatch{display:none!important}body[data-menu] #loading:not(.hide){z-index:40;top:auto;bottom:10px}
+#returnMenu{pointer-events:auto;display:block;border:1px solid #fff4;color:white;background:#18243edb;font-size:11px;min-height:34px;border-radius:8px;padding:5px 10px;margin-top:6px}
+body.kid-mode #returnMenu{display:none}
+@media(max-height:520px) and (orientation:landscape){
+ #frontMenu{padding:calc(8px + env(safe-area-inset-top)) 6vw calc(8px + env(safe-area-inset-bottom))}
+ #frontMenu .menu-panel{max-width:37vw}
+ #frontMenu .game-title{font-size:clamp(48px,9.2vw,90px);margin-bottom:15px}
+ #frontMenu .eyebrow{margin-bottom:6px}
+ #frontMenu h2{font-size:26px;margin-bottom:9px}
+ #frontMenu .sub{font-size:12px;margin-bottom:12px}
+ #frontMenu .options{gap:5px;margin-bottom:8px}
+ #frontMenu .option{padding:6px 10px;min-height:39px}
+ #frontMenu .option.selected{padding:5px 9px}
+ #frontMenu .back{margin:0 0 4px}
+ #frontMenu .gold{padding:8px 13px;min-height:40px;font-size:16px}
+ #frontMenu .option .option-name{font-size:14px}
+ #frontMenu .option small{font-size:10px}
+}
+@media(orientation:portrait){
+ #frontMenu{align-items:flex-end;padding:0 24px calc(32px + env(safe-area-inset-bottom))}
+ #frontMenu:before{background:linear-gradient(0deg,#080f23 3%,#080f23e8 24%,#0a153c12 70%,#0a153c18),linear-gradient(180deg,#071124bb,transparent 24%)}
+ #frontMenu .menu-panel{max-width:100%;width:100%}
+ #frontMenu .game-title{font-size:clamp(64px,17vw,110px);margin-bottom:14px}
+ #frontMenu .eyebrow{font-size:11px}
+ #frontMenu h2{font-size:32px}
+ #frontMenu .gold{width:100%}
+ #frontMenu .options,#frontMenu .fighter-data{width:100%;max-width:none}
+ #frontMenu .version{bottom:9px}
+}
+</style></head><body data-game-mode="endless" data-menu="home"><canvas id="game" aria-label="3D wrestling movement test ground"></canvas><div id="loading" class="loading">Cargando personajes…</div><button id="startMatch" disabled>▶ ¡A JUGAR!</button>
+<main id="frontMenu" aria-label="Menú principal de Primo Power">
+ <section class="menu-panel" data-menu-page="home"><p class="eyebrow">EL RING DE LOS PRIMOS</p><div class="game-title" aria-label="Primo Power">PRIMO<strong>POWER</strong></div><p class="sub">Tres primos. Tres poderes.<br>¡Una aventura de lucha libre!</p><button id="homePlay" class="gold" disabled>JUGAR <span>▶</span></button></section>
+ <section class="menu-panel" data-menu-page="mode" hidden><button class="back" data-menu-back="home">‹ INICIO</button><p class="eyebrow">01 / MODO</p><h2>¿Cómo jugamos?</h2><div class="options">
+ <button class="option selected" data-choose-mode="endless"><span class="symbol">∞</span><span><b class="option-name">INFINITO</b><small>Enfrenta a las sombras sin parar</small></span></button>
+ <button class="option" data-choose-mode="versus"><span class="symbol">VS</span><span><b class="option-name">VERSUS</b><small>Elige un primo para luchar</small></span></button>
+ <button class="option" data-choose-mode="practice"><span class="symbol">◎</span><span><b class="option-name">PRÁCTICA</b><small>Prueba todos los poderes</small></span></button>
+ </div></section>
+ <section class="menu-panel" data-menu-page="fighter" hidden><button class="back" data-menu-back="mode">‹ MODOS</button><p class="eyebrow">02 / PERSONAJE</p><h2>Elige a tu primo</h2><div class="fighter-buttons"><button data-choose-hero="Luca" style="--fighter:#bd353d">LUCA</button><button data-choose-hero="Mateo" style="--fighter:#255cc1">MATEO</button><button data-choose-hero="Mica" style="--fighter:#8b50b9">MICA</button></div><div class="fighter-data"><b id="fighterPower">TURBO TORNADO</b><p id="fighterDesc">¡Corre y gira a toda velocidad!</p></div><button id="heroNext" class="gold">SIGUIENTE <span>▶</span></button></section>
+ <section class="menu-panel" data-menu-page="rival" hidden><button class="back" data-menu-back="fighter">‹ PERSONAJE</button><p class="eyebrow">03 / RIVAL</p><h2>¿Contra quién?</h2><div class="fighter-buttons"><button data-choose-rival="Luca" style="--fighter:#bd353d">LUCA</button><button data-choose-rival="Mateo" style="--fighter:#255cc1">MATEO</button><button data-choose-rival="Mica" style="--fighter:#8b50b9">MICA</button></div><button id="rivalNext" class="gold">SIGUIENTE <span>▶</span></button></section>
+ <section class="menu-panel" data-menu-page="stage" hidden><button class="back" data-menu-back="stageBack">‹ VOLVER</button><p class="eyebrow">ARENA / 01</p><span class="stage-tag">NUEVO ESCENARIO</span><h2>El gran ring</h2><p class="sub">Un ring de lucha libre para tus primos favoritos.</p><button id="stagePlay" class="gold">¡A JUGAR! <span>▶</span></button></section>
+ <span class="version">PRIMO POWER • V.27</span>
+</main><div id="hud">
 <header class="top" id="topRail">
   <div class="title-block">
-    <div class="brand"><div class="brand-mark">PP</div><div>PRIMO<br>POWER<small>V.26</small></div></div>
+    <div class="brand"><div class="brand-mark">PP</div><div>PRIMO<br>POWER<small>V.27</small></div></div>
     <div class="round-pills"><span id="modeLabel">INFINITO</span><span id="waveLabel">OLA 1</span></div>
-    <div class="settings-wrap"><details id="labSettings"><summary aria-label="Ajustes">⚙</summary><div class="labPanel"><button id="kidMode">🔒 Modo infantil</button><button id="sfxToggle">SFX: SÍ</button><button id="musicToggle">♫ MÚSICA: SÍ</button><button id="reset">Reiniciar</button><button id="cpuToggle">CPU: ACTIVO</button><button id="difficulty">DIFICULTAD: MEDIO</button><button id="superToggle" aria-pressed="true">SÚPER: ∞</button></div></details><button id="unlockKids" aria-label="Salir del modo infantil: mantener presionado dos segundos"><span>🔒</span><small>Mantén 2 s</small></button></div>
+    <div class="settings-wrap"><details id="labSettings"><summary aria-label="Ajustes">⚙</summary><div class="labPanel"><button id="kidMode">🔒 Modo infantil</button><button id="sfxToggle">SFX: SÍ</button><button id="musicToggle">♫ MÚSICA: SÍ</button><button id="reset">Reiniciar</button><button id="returnMenu">Menú principal</button><button id="cpuToggle">CPU: ACTIVO</button><button id="difficulty">DIFICULTAD: MEDIO</button><button id="superToggle" aria-pressed="true">SÚPER: ∞</button></div></details><button id="unlockKids" aria-label="Salir del modo infantil: mantener presionado dos segundos"><span>🔒</span><small>Mantén 2 s</small></button></div>
   </div>
   <div class="match-block">
     <div id="healthHud">
@@ -323,4 +396,4 @@ html,body{overscroll-behavior:none;touch-action:none;overflow:hidden}
   new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['data-game-mode']});
   window.syncPrimoHUD=sync;sync();
 })();
-</script><script type="module" src="game.js?v=26"></script></body></html>
+</script><script type="module" src="game.js?v=27"></script></body></html>
