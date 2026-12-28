@@ -121,18 +121,18 @@ function renderTitle(now){
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.clearColor(.065,.105,.20,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const portrait=w/h<.83,t=now*.001;let focus=menuScreen==='fighter'||menuScreen==='rival';
- let chosen=menuScreen==='rival'?menuRival:menuHero;
+ let chosen=menuScreen==='rival'?menuRival:menuHero;const versus=focus&&menuMode==='versus';
  const ratio=w/h,isStage=menuScreen==='stage';
- const eye=isStage?[portrait?5:5.7,9,15]:portrait?[0,1.92,7.15]:[0,1.78,ratio<1.6?7.9:6.30];
- const target=isStage?[portrait?0:-2.3,0,0]:portrait?[0,.38,0]:[-.67,1.0,0],vp=mul(perspective((portrait?43:39)*Math.PI/180,ratio,.1,70),view(eye,target));
+ const eye=versus?[0,1.6,portrait?8.4:5.8]:isStage?[portrait?5:5.7,9,15]:portrait?[0,1.92,7.15]:[0,1.78,ratio<1.6?7.9:6.30];
+ const target=versus?[0,.30,0]:isStage?[portrait?0:-2.3,0,0]:portrait?[0,.38,0]:[-.67,1.0,0],vp=mul(perspective((portrait?43:39)*Math.PI/180,ratio,.1,70),view(eye,target));
  drawArena(vp,true);if(isStage)return;
- const row=focus?[[chosen,portrait?0:.85,0,0.13,1.45]]:portrait?[['Luca',-.92,.30,.18,1.11],['Mateo',.0,-.20,.02,1.22],['Mica',.92,.30,-.18,1.05]]:[['Luca',.15,.32,.18,1.35],['Mateo',1.08,-.04,-.26,1.24],['Mica',1.97,.49,-.30,1.13]];
- for(const [name,x,z,angle,boost] of row){
+ const row=versus?[[menuHero,-(portrait?.93:1.32),0,.22,1.30],[menuRival,portrait?.93:1.32,0,-.22,1.30]]:focus?[[chosen,portrait?0:.85,0,0.13,1.45]]:portrait?[['Luca',-.92,.30,.18,1.11],['Mateo',.0,-.20,.02,1.22],['Mica',.92,.30,-.18,1.05]]:[['Luca',.15,.32,.18,1.35],['Mateo',1.08,-.04,-.26,1.24],['Mica',1.97,.49,-.30,1.13]];
+ for(const [slot,[name,x,z,angle,boost]] of row.entries()){
   const m=models[name]||models.CPU,scale=(heights[name]||1.46)*boost;
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);draw(shadow,trs([x,.016,z],[0,0,0,1],[1.4,1,.85]),vp,white,1,[1,1,1,1]);gl.depthMask(true);gl.disable(gl.BLEND);
   if(!m)continue;
-  skin(m,'idle',t+row.indexOf(row.find(v=>v[0]===name))*.18,'',0,1);
-  draw(m.g,trs([x,0,z],spinQ(angle),[scale,scale,scale]),vp,name==='CPU'?white:m.texture,name==='CPU'?5:0,name==='CPU'?[.59,.63,.69,1]:[1,1,1,1]);
+  skin(m,'idle',t+slot*.18,'',0,1);
+  draw(m.g,trs([x,0,z],spinQ(angle),[scale,scale,scale]),vp,name==='CPU'?white:m.texture,name==='CPU'?5:versus&&slot===1&&menuHero===menuRival?6:0,name==='CPU'?[.59,.63,.69,1]:[1,1,1,1]);
  }
 }
 async function load(name){let res=await fetch('models/'+(name==='CPU'?'Mateo':name)+'.glb');if(!res.ok)throw Error(name+' '+res.status);let b=await res.arrayBuffer(),dv=new DataView(b),len=dv.getUint32(12,true),j=JSON.parse(new TextDecoder().decode(new Uint8Array(b,20,len))),bin=20+len+8;function read(i){let a=j.accessors[i],v=j.bufferViews[a.bufferView],ctor={5126:Float32Array,5123:Uint16Array,5121:Uint8Array}[a.componentType],n={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16}[a.type];return new ctor(b,bin+(v.byteOffset||0)+(a.byteOffset||0),a.count*n)}
@@ -431,33 +431,45 @@ function stopMusic(){if(musicTimer!==null){clearInterval(musicTimer);musicTimer=
 function setMusicDuck(active){if(musicEnabled&&musicGain&&audioCtx)musicGain.gain.setTargetAtTime(active ? .038 : .095,audioCtx.currentTime,.07)}
 let menuScreen='home',menuMode='endless',menuHero='Luca',menuRival='Mateo',inMenu=true;
 const menu=$('frontMenu'),screens=[...document.querySelectorAll('[data-menu-page]')];
+function syncVersusPreview(){
+ const on=menuMode==='versus'&&(menuScreen==='fighter'||menuScreen==='rival');
+ document.body.classList.toggle('versus-preview',on);
+ $('versusNames').hidden=!on;
+ const label=n=>n==='Mica'?'MICAELA':n.toUpperCase();
+ $('versusPlayerName').textContent=label(menuHero);
+ $('versusRivalName').textContent=label(menuRival);
+ $('versusPlayerName').style.setProperty('--accent',powers[menuHero].color);
+ $('versusRivalName').style.setProperty('--accent',powers[menuRival].color);
+ $('versusPlayerName').parentElement.classList.toggle('editing',menuScreen==='fighter');
+ $('versusRivalName').parentElement.classList.toggle('editing',menuScreen==='rival');
+}
 function showMenu(screen){
  inMenu=true;menuScreen=screen;document.body.dataset.menu=screen;clearInput();stopMusic();stopGameVoice();
  for(const page of screens)page.hidden=page.dataset.menuPage!==screen;
- menu.hidden=false;
+ menu.hidden=false;syncVersusPreview();
 }
 function selectedMenu(group,value){
  for(const b of document.querySelectorAll('[data-'+group.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']')){const yes=b.dataset[group]===value;b.classList.toggle('selected',yes);b.setAttribute('aria-pressed',String(yes))}
 }
 function chooseMode(mode){menuMode=mode;selectedMenu('chooseMode',mode);showMenu('fighter')}
-function chooseHero(hero){menuHero=hero;selectedMenu('chooseHero',hero);$('fighterPower').textContent=powers[hero].name;$('fighterDesc').textContent=powers[hero].desc;selectedMenu('chooseRival',menuRival)}
+function chooseHero(hero){menuHero=hero;selectedMenu('chooseHero',hero);$('fighterPower').textContent=powers[hero].name;$('fighterDesc').textContent=powers[hero].desc;selectedMenu('chooseRival',menuRival);syncVersusPreview()}
 function launchMenuGame(){
  if(!model)return;
  stopGameVoice();character=menuHero;model=models[character];
  cpuCharacter=menuMode==='versus'?menuRival:'CPU';
  setGameMode(menuMode);syncModes();for(const b of document.querySelectorAll('.chip'))b.classList.toggle('active',b.dataset.char===character);
- window.syncPrimoHUD?.();inMenu=false;menu.hidden=true;delete document.body.dataset.menu;
+ window.syncPrimoHUD?.();inMenu=false;menu.hidden=true;delete document.body.dataset.menu;document.body.classList.remove('versus-preview');$('versusNames').hidden=true;
  startedMatch=false;beginMatch();
 }
 for(const b of document.querySelectorAll('[data-choose-mode]'))b.onclick=()=>chooseMode(b.dataset.chooseMode);
 for(const b of document.querySelectorAll('[data-choose-hero]'))b.onclick=()=>chooseHero(b.dataset.chooseHero);
-for(const b of document.querySelectorAll('[data-choose-rival]'))b.onclick=()=>{menuRival=b.dataset.chooseRival;selectedMenu('chooseRival',menuRival)};
+for(const b of document.querySelectorAll('[data-choose-rival]'))b.onclick=()=>{menuRival=b.dataset.chooseRival;selectedMenu('chooseRival',menuRival);syncVersusPreview()};
 $('homePlay').onclick=()=>showMenu('mode');
 $('heroNext').onclick=()=>menuMode==='versus'?showMenu('rival'):showMenu('stage');
 $('rivalNext').onclick=()=>showMenu('stage');
 $('stagePlay').onclick=launchMenuGame;
 for(const b of document.querySelectorAll('[data-menu-back]'))b.onclick=()=>showMenu(b.dataset.menuBack==='stageBack'?(menuMode==='versus'?'rival':'fighter'):b.dataset.menuBack);
-$('returnMenu').onclick=()=>{startedMatch=false;showMenu('home')};
+$('returnMenu').onclick=$('gameBack').onclick=()=>{startedMatch=false;showMenu('home')};
 for(const group of ['chooseMode','chooseHero','chooseRival'])selectedMenu(group,group==='chooseMode'?menuMode:group==='chooseHero'?menuHero:menuRival);
 function beginMatch(){
  if(startedMatch||!model)return;startedMatch=true;armAudio();$('startMatch')?.classList.add('hide');startMusic();hitSound('ready');playGameVoice('intro',true)

@@ -343,22 +343,58 @@ body.kid-mode #returnMenu{display:none}
  #frontMenu .options,#frontMenu .fighter-data{width:100%;max-width:none}
  #frontMenu .version{bottom:9px}
 }
+
+#frontMenu .back{position:fixed;left:calc(env(safe-area-inset-left) + 16px);top:calc(env(safe-area-inset-top) + 14px);z-index:4;margin:0;display:flex;align-items:center;gap:8px;min-height:44px;min-width:96px;padding:8px 13px;border-radius:12px;background:#17243de8;border:1px solid #ffffff65;color:white;font-size:13px;font-weight:850;box-shadow:0 3px 10px #0003}
+#frontMenu .back b{font-size:23px;line-height:1}
+#gameBack{pointer-events:auto;border:1px solid #fff6;background:#18243de6;color:white;font-size:17px;min-width:40px;min-height:40px;border-radius:11px;display:grid;place-items:center;flex:none}
+#topRail .title-block .brand{display:flex;align-items:center;gap:8px}
+body.kid-mode #gameBack{display:none}
+#frontMenu .versus-names{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 11%);display:flex;justify-content:center;gap:clamp(18px,17vw,230px);pointer-events:none;text-align:center}
+#frontMenu .versus-name{min-width:120px;text-shadow:0 2px 6px #000;font-size:10px;color:#cbd7ee;letter-spacing:.12em;font-weight:900}
+#frontMenu .versus-name strong{display:block;margin-top:6px;color:#fff;font-style:italic;font-size:clamp(21px,3vw,40px);letter-spacing:-.03em;border-bottom:4px solid var(--accent);padding-bottom:3px}
+#frontMenu .versus-name.editing{color:#f9cd5a}
+#frontMenu .versus-symbol{position:absolute;left:50%;top:16px;transform:translateX(-50%) skew(-8deg);font-size:clamp(30px,6vw,65px);font-weight:1000;font-style:italic;color:#f9cd5a;text-shadow:3px 3px 0 #111d36;}
+body.versus-preview #frontMenu{padding:0 16px calc(env(safe-area-inset-bottom) + 15px);justify-content:center;align-items:flex-end}
+body.versus-preview #frontMenu:before{background:linear-gradient(0deg,#071124 0%,#071124e0 17%,#07112400 38%),linear-gradient(180deg,#071124b0,transparent 26%)}
+body.versus-preview #frontMenu .menu-panel{max-width:100%;width:min(670px,94vw);text-align:center}
+body.versus-preview #frontMenu .menu-panel .eyebrow{display:none}
+body.versus-preview #frontMenu h2{font-size:clamp(19px,3vw,30px);margin:0 0 10px}
+body.versus-preview #frontMenu .fighter-buttons{justify-content:center;margin:0 0 9px}
+body.versus-preview #frontMenu .fighter-data{margin:0 auto 9px;padding:6px 10px;text-align:center;max-width:320px}
+body.versus-preview #frontMenu .fighter-data p{display:none}
+body.versus-preview #frontMenu .gold{margin:auto;width:min(240px,100%);padding:8px 12px;min-height:42px;font-size:16px}
+@media(max-height:520px) and (orientation:landscape){
+ #frontMenu .back{top:calc(env(safe-area-inset-top) + 7px);left:calc(env(safe-area-inset-left) + 9px);min-height:38px}
+ body.versus-preview #frontMenu{padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
+ body.versus-preview #frontMenu .menu-panel{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;gap:4px 12px}
+ body.versus-preview #frontMenu .menu-panel[hidden]{display:none!important}
+ body.versus-preview #frontMenu .menu-panel h2{grid-column:1 / -1;margin:0;font-size:19px}
+ body.versus-preview #frontMenu .fighter-buttons{margin:0}
+ body.versus-preview #frontMenu .fighter-data{display:none}
+ body.versus-preview #frontMenu .gold{width:auto;min-width:124px}
+}
+@media(orientation:portrait){
+ #frontMenu .versus-names{top:calc(env(safe-area-inset-top) + 15%);gap:12vw}
+ #frontMenu .versus-name{min-width:100px}
+ #frontMenu .versus-name strong{font-size:22px}
+ body.versus-preview #frontMenu{padding-bottom:calc(env(safe-area-inset-bottom) + 38px)}
+}
 </style></head><body data-game-mode="endless" data-menu="home"><canvas id="game" aria-label="3D wrestling movement test ground"></canvas><div id="loading" class="loading">Cargando personajes…</div><button id="startMatch" disabled>▶ ¡A JUGAR!</button>
 <main id="frontMenu" aria-label="Menú principal de Primo Power">
  <section class="menu-panel" data-menu-page="home"><p class="eyebrow">EL RING DE LOS PRIMOS</p><div class="game-title" aria-label="Primo Power">PRIMO<strong>POWER</strong></div><p class="sub">Tres primos. Tres poderes.<br>¡Una aventura de lucha libre!</p><button id="homePlay" class="gold" disabled>JUGAR <span>▶</span></button></section>
- <section class="menu-panel" data-menu-page="mode" hidden><button class="back" data-menu-back="home">‹ INICIO</button><p class="eyebrow">01 / MODO</p><h2>¿Cómo jugamos?</h2><div class="options">
+ <section class="menu-panel" data-menu-page="mode" hidden><button class="back" data-menu-back="home"><b aria-hidden="true">‹</b> VOLVER</button><p class="eyebrow">01 / MODO</p><h2>¿Cómo jugamos?</h2><div class="options">
  <button class="option selected" data-choose-mode="endless"><span class="symbol">∞</span><span><b class="option-name">INFINITO</b><small>Enfrenta a las sombras sin parar</small></span></button>
  <button class="option" data-choose-mode="versus"><span class="symbol">VS</span><span><b class="option-name">VERSUS</b><small>Elige un primo para luchar</small></span></button>
  <button class="option" data-choose-mode="practice"><span class="symbol">◎</span><span><b class="option-name">PRÁCTICA</b><small>Prueba todos los poderes</small></span></button>
  </div></section>
- <section class="menu-panel" data-menu-page="fighter" hidden><button class="back" data-menu-back="mode">‹ MODOS</button><p class="eyebrow">02 / PERSONAJE</p><h2>Elige a tu primo</h2><div class="fighter-buttons"><button data-choose-hero="Luca" style="--fighter:#bd353d">LUCA</button><button data-choose-hero="Mateo" style="--fighter:#255cc1">MATEO</button><button data-choose-hero="Mica" style="--fighter:#8b50b9">MICA</button></div><div class="fighter-data"><b id="fighterPower">TURBO TORNADO</b><p id="fighterDesc">¡Corre y gira a toda velocidad!</p></div><button id="heroNext" class="gold">SIGUIENTE <span>▶</span></button></section>
- <section class="menu-panel" data-menu-page="rival" hidden><button class="back" data-menu-back="fighter">‹ PERSONAJE</button><p class="eyebrow">03 / RIVAL</p><h2>¿Contra quién?</h2><div class="fighter-buttons"><button data-choose-rival="Luca" style="--fighter:#bd353d">LUCA</button><button data-choose-rival="Mateo" style="--fighter:#255cc1">MATEO</button><button data-choose-rival="Mica" style="--fighter:#8b50b9">MICA</button></div><button id="rivalNext" class="gold">SIGUIENTE <span>▶</span></button></section>
- <section class="menu-panel" data-menu-page="stage" hidden><button class="back" data-menu-back="stageBack">‹ VOLVER</button><p class="eyebrow">ARENA / 01</p><span class="stage-tag">NUEVO ESCENARIO</span><h2>El gran ring</h2><p class="sub">Un ring de lucha libre para tus primos favoritos.</p><button id="stagePlay" class="gold">¡A JUGAR! <span>▶</span></button></section>
- <span class="version">PRIMO POWER • V.27.1</span>
+ <section class="menu-panel" data-menu-page="fighter" hidden><button class="back" data-menu-back="mode"><b aria-hidden="true">‹</b> VOLVER</button><p class="eyebrow">02 / PERSONAJE</p><h2>Elige a tu primo</h2><div class="fighter-buttons"><button data-choose-hero="Luca" style="--fighter:#bd353d">LUCA</button><button data-choose-hero="Mateo" style="--fighter:#255cc1">MATEO</button><button data-choose-hero="Mica" style="--fighter:#8b50b9">MICA</button></div><div class="fighter-data"><b id="fighterPower">TURBO TORNADO</b><p id="fighterDesc">¡Corre y gira a toda velocidad!</p></div><button id="heroNext" class="gold">SIGUIENTE <span>▶</span></button></section>
+ <section class="menu-panel" data-menu-page="rival" hidden><button class="back" data-menu-back="fighter"><b aria-hidden="true">‹</b> VOLVER</button><p class="eyebrow">03 / RIVAL</p><h2>¿Contra quién?</h2><div class="fighter-buttons"><button data-choose-rival="Luca" style="--fighter:#bd353d">LUCA</button><button data-choose-rival="Mateo" style="--fighter:#255cc1">MATEO</button><button data-choose-rival="Mica" style="--fighter:#8b50b9">MICA</button></div><button id="rivalNext" class="gold">SIGUIENTE <span>▶</span></button></section>
+ <section class="menu-panel" data-menu-page="stage" hidden><button class="back" data-menu-back="stageBack"><b aria-hidden="true">‹</b> VOLVER</button><p class="eyebrow">ARENA / 01</p><span class="stage-tag">NUEVO ESCENARIO</span><h2>El gran ring</h2><p class="sub">Un ring de lucha libre para tus primos favoritos.</p><button id="stagePlay" class="gold">¡A JUGAR! <span>▶</span></button></section>
+ <div id="versusNames" class="versus-names" hidden><div class="versus-name"><span>TÚ</span><strong id="versusPlayerName">LUCA</strong></div><span class="versus-symbol">VS</span><div class="versus-name"><span>RIVAL</span><strong id="versusRivalName">MATEO</strong></div></div><span class="version">PRIMO POWER • V.28</span>
 </main><div id="hud">
 <header class="top" id="topRail">
   <div class="title-block">
-    <div class="brand"><div class="brand-mark">PP</div><div>PRIMO<br>POWER<small>V.27.1</small></div></div>
+    <div class="brand"><button id="gameBack" aria-label="Volver al menú principal" title="Volver al menú principal">‹</button><div class="brand-mark">PP</div><div>PRIMO<br>POWER<small>V.28</small></div></div>
     <div class="round-pills"><span id="modeLabel">INFINITO</span><span id="waveLabel">OLA 1</span></div>
     <div class="settings-wrap"><details id="labSettings"><summary aria-label="Ajustes">⚙</summary><div class="labPanel"><button id="kidMode">🔒 Modo infantil</button><button id="sfxToggle">SFX: SÍ</button><button id="musicToggle">♫ MÚSICA: SÍ</button><button id="reset">Reiniciar</button><button id="returnMenu">Menú principal</button><button id="cpuToggle">CPU: ACTIVO</button><button id="difficulty">DIFICULTAD: MEDIO</button><button id="superToggle" aria-pressed="true">SÚPER: ∞</button></div></details><button id="unlockKids" aria-label="Salir del modo infantil: mantener presionado dos segundos"><span>🔒</span><small>Mantén 2 s</small></button></div>
   </div>
@@ -396,4 +432,4 @@ body.kid-mode #returnMenu{display:none}
   new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['data-game-mode']});
   window.syncPrimoHUD=sync;sync();
 })();
-</script><script type="module" src="game.js?v=27b"></script></body></html>
+</script><script type="module" src="game.js?v=28"></script></body></html>
